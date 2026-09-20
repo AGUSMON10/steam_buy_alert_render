@@ -113,46 +113,36 @@ skins_a_vigilar = {
 
     "★ Paracord Knife | Crimson Web (Minimal Wear)": {
         "pagado": 168.00,
-        "perdida_maxima": 10.00
+        "perdida_maxima": 5.00
     },
 
     "★ StatTrak™ Paracord Knife | Blue Steel (Minimal Wear)": {
         "pagado": 147.00,
-        "perdida_maxima": 10.00
+        "perdida_maxima": 5.00
     },
 
     "★ StatTrak™ Kukri Knife | Blue Steel (Minimal Wear)": {
         "pagado": 151.00,
-        "perdida_maxima": 12.00
+        "perdida_maxima": 5.00
     },
 
     "★ Paracord Knife | Stained (Factory New)": {
         "pagado": 116.00,
-        "perdida_maxima": 10.00
-    },
-
-    "★ StatTrak™ Paracord Knife | Crimson Web (Minimal Wear)": {
-        "pagado": 150.00,
-        "perdida_maxima": 0.00
+        "perdida_maxima": 5.00
     },
 
     "★ StatTrak™ Falchion Knife | Black Laminate (Factory New)": {
         "pagado": 154.00,
-        "perdida_maxima": 10.00
+        "perdida_maxima": 5.00
     },
 
     "★ StatTrak™ Falchion Knife | Lore (Minimal Wear)": {
         "pagado": 152.00,
-        "perdida_maxima": 10.00
+        "perdida_maxima": 5.00
     },
 
     "★ Paracord Knife | Blue Steel (Factory New)": {
         "pagado": 185.00,
-        "perdida_maxima": 10.00
-    },
-
-    "★ Bowie Knife | Tiger Tooth (Minimal Wear)": {
-        "pagado": 171.00,
         "perdida_maxima": 5.00
     },
 
