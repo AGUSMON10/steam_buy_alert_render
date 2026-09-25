@@ -12,34 +12,6 @@ from zoneinfo import ZoneInfo
 
 ZONA_ARG = ZoneInfo("America/Argentina/Buenos_Aires")
 
-# proxies 
-
-PROXIES = [
-    p.strip()
-    for p in os.environ.get("PROXIES", "").split(",")
-    if p.strip()
-]
-
-if not PROXIES:
-    print("[ERROR] No hay proxies configurados en PROXIES")
-    exit(1)
-
-PROXY_COOLDOWN = 600
-
-PROXY_STATUS = {p: 0 for p in PROXIES}
-PROXY_FAILS = {p: 0 for p in PROXIES}
-
-PROXY_STATS = {
-    p: {
-        "requests": 0,
-        "ok": 0,
-        "http_errors": 0,
-        "timeouts": 0,
-        "json_errors": 0,
-        "429": 0
-    }
-    for p in PROXIES
-}
 
 # Redefinir print global con flush automático
 original_print = print
@@ -687,12 +659,8 @@ def crear_session():
 
     return s
 
-# Una session independiente por proxy
-SESSIONS = {}
-
-for proxy in PROXIES:
-
-    SESSIONS[proxy] = crear_session()
+# Una única session: las requests salen directamente por la red de Render
+SESSION = crear_session()
 
 # Headers realistas
 USER_AGENTS = [
@@ -713,40 +681,6 @@ def get_headers():
         "Connection": "keep-alive"
     }
 
-def obtener_proxy():
-    ahora = time.time()
-
-    disponibles = [
-        p for p, t in PROXY_STATUS.items()
-        if t <= ahora
-    ]
-
-    if not disponibles:
-
-        cooldown_activos = [
-            p for p, t in PROXY_STATUS.items()
-            if t > ahora
-        ]
-
-        print(
-            f"[WARN] Sin proxies disponibles | "
-            f"Cooldown: {len(cooldown_activos)}"
-        )
-
-        return None
-
-    # Elegir primero los proxies con menos fallos
-    min_fallos = min(
-        PROXY_FAILS[p]
-        for p in disponibles
-    )
-
-    candidatos = [
-        p for p in disponibles
-        if PROXY_FAILS[p] == min_fallos
-    ]
-
-    return random.choice(candidatos)
 # Crear app Flask para UptimeRobot
 app = Flask(__name__)
 
@@ -1000,7 +934,7 @@ def detectar_caida_acelerada(
 
     return analisis
 
-def buscar_precio(market_hash_name, session, proxy):
+def buscar_precio(market_hash_name, session):
     ahora = time.time()
 
     # =========================
@@ -1077,14 +1011,6 @@ def buscar_precio(market_hash_name, session, proxy):
             "error": "missing_item_nameid"
         }
 
-    # =========================
-    # PROXY
-    # =========================
-
-    proxies = {
-        "http": proxy,
-        "https": proxy
-    } if proxy else None
 
     # =========================
     # PARAMETROS STEAM
@@ -1111,15 +1037,12 @@ def buscar_precio(market_hash_name, session, proxy):
             stats["requests_steam"] += 1
             stats_diarias["requests_steam"] += 1
 
-            if proxy in PROXY_STATS:
-                PROXY_STATS[proxy]["requests"] += 1
 
         r = session.get(
             "https://steamcommunity.com/market/itemordershistogram",
             params=params,
             headers=get_headers(),
-            timeout=(8, 15),
-            proxies=proxies
+            timeout=(8, 15)
         )
 
         duracion_request = (
@@ -1136,32 +1059,13 @@ def buscar_precio(market_hash_name, session, proxy):
         if r.status_code == 429:
 
             with lock:
-
-                PROXY_FAILS[proxy] += 1
-
-                PROXY_STATS[proxy]["429"] += 1
-
                 stats["requests_fallidas"] += 1
                 stats_diarias["requests_fallidas"] += 1
-
-                fallos = PROXY_FAILS[proxy]
-
-                cooldown = min(
-                    90 * (2 ** (fallos - 1)),
-                    600
-                )
-
-                cooldown += random.uniform(10, 30)
-
-                PROXY_STATUS[proxy] = (
-                    time.time() + cooldown
-                )
 
             print(
                 f"[STEAM 429] "
                 f"{market_hash_name} | "
-                f"Proxy en cooldown "
-                f"{cooldown:.0f}s"
+                f"Steam respondió 429"
             )
 
             registrar_429()
@@ -1186,10 +1090,6 @@ def buscar_precio(market_hash_name, session, proxy):
             )
 
             with lock:
-
-                PROXY_FAILS[proxy] += 1
-
-                PROXY_STATS[proxy]["http_errors"] += 1
 
                 stats["requests_fallidas"] += 1
                 stats_diarias["requests_fallidas"] += 1
@@ -1218,10 +1118,6 @@ def buscar_precio(market_hash_name, session, proxy):
 
             with lock:
 
-                PROXY_FAILS[proxy] += 1
-
-                PROXY_STATS[proxy]["json_errors"] += 1
-
                 stats["requests_fallidas"] += 1
                 stats_diarias["requests_fallidas"] += 1
 
@@ -1246,9 +1142,7 @@ def buscar_precio(market_hash_name, session, proxy):
 
             with lock:
 
-                PROXY_FAILS[proxy] += 1
-
-                stats["requests_fallidas"] += 1
+                    stats["requests_fallidas"] += 1
                 stats_diarias["requests_fallidas"] += 1
 
             return {
@@ -1269,7 +1163,6 @@ def buscar_precio(market_hash_name, session, proxy):
             stats["requests_exitosas"] += 1
             stats_diarias["requests_exitosas"] += 1
 
-            PROXY_STATS[proxy]["ok"] += 1
 
         # =========================
         # BUY ORDER
@@ -1371,8 +1264,6 @@ def buscar_precio(market_hash_name, session, proxy):
                 "next_refresh": next_refresh
             }
 
-            PROXY_FAILS[proxy] = 0
-            PROXY_STATUS[proxy] = 0
 
 
         # Registrar únicamente el precio real obtenido desde Steam
@@ -1401,10 +1292,6 @@ def buscar_precio(market_hash_name, session, proxy):
 
         with lock:
 
-            PROXY_FAILS[proxy] += 1
-
-            PROXY_STATS[proxy]["timeouts"] += 1
-
             stats["requests_fallidas"] += 1
             stats_diarias["requests_fallidas"] += 1
 
@@ -1428,8 +1315,6 @@ def buscar_precio(market_hash_name, session, proxy):
         )
 
         with lock:
-
-            PROXY_FAILS[proxy] += 1
 
             stats["requests_fallidas"] += 1
             stats_diarias["requests_fallidas"] += 1
@@ -1743,27 +1628,6 @@ def comando_estado():
 
         promedio_texto = "sin datos"
 
-    # ==========================================
-    # PROXIES
-    # ==========================================
-
-    proxies_disponibles = 0
-    proxies_cooldown = 0
-
-    for proxy in PROXIES:
-
-        hasta = PROXY_STATUS.get(
-            proxy,
-            0
-        )
-
-        if hasta > ahora:
-
-            proxies_cooldown += 1
-
-        else:
-
-            proxies_disponibles += 1
 
     # ==========================================
     # PAUSA GLOBAL 429
@@ -1852,13 +1716,6 @@ def comando_estado():
         f"Pausas programadas: "
         f"{pausas_dia}\n\n"
 
-        "🌐 PROXIES\n"
-
-        f"Disponibles: "
-        f"{proxies_disponibles}\n"
-
-        f"En cooldown: "
-        f"{proxies_cooldown}\n\n"
 
         "🚨 STEAM 429\n"
 
@@ -2998,28 +2855,10 @@ def worker(grupo_skins, worker_id):
                 continue
 
             # ==========================================
-            # OBTENER PROXY
-            # ==========================================
-
-            proxy = obtener_proxy()
-
-            if proxy is None:
-
-                print(
-                    f"[WARN] No hay proxies disponibles. "
-                    f"Esperando 15s..."
-                )
-
-                time.sleep(15)
-
-                continue
-
-            # ==========================================
             # SESSION
             # ==========================================
 
-            with lock:
-                session = SESSIONS[proxy]
+            session = SESSION
 
             # ==========================================
             # CONSULTA
@@ -3033,8 +2872,7 @@ def worker(grupo_skins, worker_id):
 
                 resultado = buscar_precio(
                     skin_name,
-                    session,
-                    proxy
+                    session
                 )
 
                 # ------------------------------------------
@@ -3093,15 +2931,6 @@ def worker(grupo_skins, worker_id):
                 time.sleep(
                     random.uniform(8, 15)
                 )
-
-                # Buscar otro proxy para el segundo intento
-                nuevo_proxy = obtener_proxy()
-
-                if nuevo_proxy is not None:
-                    proxy = nuevo_proxy
-
-                    with lock:
-                        session = SESSIONS[proxy]
 
             # ==========================================
             # CONTADOR DE SKINS
@@ -3266,18 +3095,6 @@ def worker(grupo_skins, worker_id):
         )
 
         ahora = time.time()
-
-        proxies_activos = len([
-            p
-            for p, t in PROXY_STATUS.items()
-            if t <= ahora
-        ])
-
-        proxies_cooldown = len([
-            p
-            for p, t in PROXY_STATUS.items()
-            if t > ahora
-        ])
 
         print(
             "\n================ RESUMEN CICLO ================"
