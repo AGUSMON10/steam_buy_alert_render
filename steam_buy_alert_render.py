@@ -119,7 +119,7 @@ skins_a_vigilar = {
     },
 
     "M4A4 | Asiimov (Well-Worn)": {
-        "pagado": 129.00,
+        "pagado": 160.00,
         "perdida_maxima": 5.00
     },
 
