@@ -158,9 +158,13 @@ ciclo_numero = 0
 
 estado_app = {
     "activo": True,
-    "errores": 0,
     "ultimo_escaneo": None,
-    "inicio_bot": time.time()
+    "errores": 0,
+    "errores_429": 0,
+    "errores_timeout": 0,
+    "errores_http": 0,
+    "errores_telegram": 0,
+    "errores_github": 0
 }
 
 historial_diario = {}
@@ -174,9 +178,22 @@ price_cache = {}
 # Historial real de precios obtenidos desde Steam
 historial_precios = {}
 
+# Control de guardado en GitHub
+ULTIMO_GUARDADO_GITHUB = 0
+INTERVALO_GUARDADO_GITHUB = 900  # 15 minutos
+
 # =========================
 # PERSISTENCIA EN GITHUB
 # =========================
+
+def guardar_estado_si_corresponde():
+    global ULTIMO_GUARDADO_GITHUB
+
+    ahora = time.time()
+
+    if ahora - ULTIMO_GUARDADO_GITHUB >= INTERVALO_GUARDADO_GITHUB:
+        guardar_estado()
+        ULTIMO_GUARDADO_GITHUB = ahora
 
 def guardar_estado():
     try:
@@ -1074,6 +1091,9 @@ def buscar_precio(market_hash_name, session):
                 stats["requests_fallidas"] += 1
                 stats_diarias["requests_fallidas"] += 1
 
+            estado_app["errores"] += 1
+            estado_app["errores_429"] += 1
+
             print(
                 f"[STEAM 429] "
                 f"{market_hash_name} | "
@@ -1105,6 +1125,9 @@ def buscar_precio(market_hash_name, session):
 
                 stats["requests_fallidas"] += 1
                 stats_diarias["requests_fallidas"] += 1
+
+            estado_app["errores"] += 1
+            estado_app["errores_http"] += 1
 
             return {
                 "buy_price": None,
@@ -1305,6 +1328,9 @@ def buscar_precio(market_hash_name, session):
 
             stats["requests_fallidas"] += 1
             stats_diarias["requests_fallidas"] += 1
+
+        estado_app["errores"] += 1
+        estado_app["errores_timeout"] += 1
 
         return {
             "buy_price": None,
@@ -2523,9 +2549,13 @@ def enviar_telegram(mensaje):
             print(
                 f"[ERROR] Error al enviar mensaje a Telegram: {response.status_code}"
             )
+            estado_app["errores"] += 1
+            estado_app["errores_telegram"] += 1
+            
     except Exception as e:
         print(f"[ERROR] No se pudo enviar el mensaje a Telegram: {e}")
         estado_app["errores"] += 1
+        estado_app["errores_telegram"] += 1
 
 # ==========================================================
 # COMANDOS DE TELEGRAM
@@ -3183,8 +3213,8 @@ def worker(grupo_skins, worker_id):
         # ==========================================
 
         limpiar_cache()
-        guardar_estado()
-
+        guardar_estado_si_corresponde()
+        
         # ==========================================
         # RESETEAR ESTADÍSTICAS DEL CICLO
         # ==========================================
