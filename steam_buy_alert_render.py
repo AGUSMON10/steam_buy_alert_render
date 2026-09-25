@@ -836,7 +836,19 @@ def calcular_variacion_porcentual(precio_actual, precio_anterior):
 
     return ((precio_actual - precio_anterior) / precio_anterior) * 100
 
-def obtener_analisis_historial(skin_name, precio_actual):
+def obtener_analisis_historial(skin_name, precio_actual=None):
+
+    if precio_actual is None:
+
+        info = obtener_precio_actual_comando(
+            skin_name
+        )
+
+        if not info:
+            return None
+
+        precio_actual = info.get("precio")
+
     if precio_actual is None:
         return None
 
@@ -1141,8 +1153,7 @@ def buscar_precio(market_hash_name, session):
             )
 
             with lock:
-
-                    stats["requests_fallidas"] += 1
+                stats["requests_fallidas"] += 1
                 stats_diarias["requests_fallidas"] += 1
 
             return {
@@ -3140,15 +3151,6 @@ def worker(grupo_skins, worker_id):
             f"{stats['alertas_enviadas']}"
         )
 
-        print(
-            f"[INFO] Proxies activos: "
-            f"{proxies_activos}"
-        )
-
-        print(
-            f"[INFO] Proxies cooldown: "
-            f"{proxies_cooldown}"
-        )
 
         print(
             f"[INFO] Cache size: "
@@ -3235,7 +3237,6 @@ if __name__ == "__main__":
 
     print("=== DEBUG SYSTEM ===")
     print("Skins:", len(skins_a_vigilar))
-    print("Proxies:", len(PROXIES))
     print("Grupos:", len(dividir_skins_en_grupos()))
     print("====================")
 
