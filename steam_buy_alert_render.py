@@ -2543,19 +2543,23 @@ def enviar_telegram(mensaje):
         url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
         data = {"chat_id": TELEGRAM_CHAT_ID, "text": mensaje}
         response = requests.post(url, data=data, timeout=15)
+
         if response.status_code == 200:
             print("[INFO] Mensaje enviado a Telegram exitosamente")
+            return True
         else:
             print(
                 f"[ERROR] Error al enviar mensaje a Telegram: {response.status_code}"
             )
             estado_app["errores"] += 1
             estado_app["errores_telegram"] += 1
-            
+            return False
+
     except Exception as e:
         print(f"[ERROR] No se pudo enviar el mensaje a Telegram: {e}")
         estado_app["errores"] += 1
         estado_app["errores_telegram"] += 1
+        return False
 
 # ==========================================================
 # COMANDOS DE TELEGRAM
@@ -2789,6 +2793,7 @@ def worker(grupo_skins, worker_id):
     global ciclo_numero
     global ultima_fecha_resumen
     global historial_diario
+    global fecha_stats
 
     while estado_app["activo"]:
 
@@ -2839,6 +2844,7 @@ def worker(grupo_skins, worker_id):
                 stats_diarias["pausas_programadas"] = 0
 
             ultima_fecha_resumen = fecha_actual
+            fecha_stats = fecha_actual
 
             # Guardar inmediatamente el nuevo estado del día
             guardar_estado()
@@ -3097,17 +3103,22 @@ def worker(grupo_skins, worker_id):
                         f"{steam_url}"
                     )
 
-                enviar_telegram(mensaje)
+                envio_exitoso = enviar_telegram(mensaje)
 
-                notificados[skin_name] = (
-                    precio_actual
-                )
+                if envio_exitoso:
+                    notificados[skin_name] = precio_actual
 
-                with lock:
-                    stats["alertas_enviadas"] += 1
-                    stats_diarias["alertas_enviadas"] += 1
+                    with lock:
+                        stats["alertas_enviadas"] += 1
+                        stats_diarias["alertas_enviadas"] += 1
 
-                guardar_estado()
+                    guardar_estado()
+                else:
+                    print(
+                        f"[ALERTA NO CONFIRMADA] {skin_name} | "
+                        "Telegram no confirmó el envío. "
+                        "Se volverá a intentar en una próxima consulta."
+                    )
 
             # ==========================================
             # ESPERA CORTA ENTRE SKINS
