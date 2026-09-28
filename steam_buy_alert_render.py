@@ -171,6 +171,7 @@ historial_diario = {}
 fecha_stats = datetime.now(ZONA_ARG).date().isoformat()
 ultima_fecha_resumen = None
 
+GITHUB_LOCK = threading.Lock()
 lock = threading.Lock()
 STATE_FILE = "buy_bot_state.json"
 price_cache = {}
@@ -191,33 +192,72 @@ def guardar_estado_si_corresponde():
 
     ahora = time.time()
 
-    if ahora - ULTIMO_GUARDADO_GITHUB >= INTERVALO_GUARDADO_GITHUB:
-        guardar_estado()
+    if (
+        ahora - ULTIMO_GUARDADO_GITHUB
+        < INTERVALO_GUARDADO_GITHUB
+    ):
+        return False
+
+    exito = guardar_estado()
+
+    if exito:
         ULTIMO_GUARDADO_GITHUB = ahora
 
+    return exito
+
 def guardar_estado():
+    global estado_app
+
+    # Evita dos escrituras simultáneas en GitHub
+    if not GITHUB_LOCK.acquire(blocking=False):
+        print(
+            "[GITHUB] Ya hay un guardado en progreso. "
+            "Se omite este intento."
+        )
+        return False
+
     try:
-        github_token = os.environ.get("GITHUB_TOKEN")
-        github_repo = os.environ.get("GITHUB_REPO")
+
+        github_token = os.environ.get(
+            "GITHUB_TOKEN"
+        )
+
+        github_repo = os.environ.get(
+            "GITHUB_REPO"
+        )
 
         if not github_token or not github_repo:
-            print("[WARN] GITHUB_TOKEN o GITHUB_REPO no configurados")
-            return
+
+            print(
+                "[WARN] GITHUB_TOKEN o GITHUB_REPO "
+                "no configurados"
+            )
+
+            return False
+
+        # ======================================================
+        # CREAR SNAPSHOT
+        # ======================================================
 
         with lock:
+
             estado = {
                 "price_cache": price_cache,
                 "notificados": notificados,
                 "alertas_caida": alertas_caida,
                 "ciclo_numero": ciclo_numero,
                 "skins_revisadas_total": skins_revisadas_total,
-                "estado_app": estado_app,
+                "estado_app": estado_app.copy(),
                 "historial_diario": historial_diario,
                 "fecha_stats": fecha_stats,
-                "stats_diarias": stats_diarias,
+                "stats_diarias": stats_diarias.copy(),
                 "historial_precios": historial_precios,
                 "ultima_fecha_resumen": ultima_fecha_resumen
             }
+
+        # ======================================================
+        # SERIALIZAR
+        # ======================================================
 
         contenido = json.dumps(
             estado,
@@ -231,35 +271,95 @@ def guardar_estado():
             contenido.encode("utf-8")
         ).decode("utf-8")
 
+        # ======================================================
+        # GITHUB
+        # ======================================================
+
         url = (
             f"https://api.github.com/repos/"
             f"{github_repo}/contents/{STATE_FILE}"
         )
 
         headers = {
-            "Authorization": f"Bearer {github_token}",
-            "Accept": "application/vnd.github+json"
+            "Authorization": (
+                f"Bearer {github_token}"
+            ),
+            "Accept": (
+                "application/vnd.github+json"
+            )
         }
 
-        # Buscar SHA del archivo existente
+        # ======================================================
+        # OBTENER SHA
+        # ======================================================
+
         response = requests.get(
             url,
             headers=headers,
             timeout=15
         )
 
-        sha = None
+        if response.status_code == 404:
 
-        if response.status_code == 200:
-            sha = response.json().get("sha")
+            sha = None
+
+        elif response.status_code == 200:
+
+            try:
+                sha = response.json().get(
+                    "sha"
+                )
+            except Exception:
+
+                print(
+                    "[GITHUB ERROR] "
+                    "Respuesta SHA inválida."
+                )
+
+                with lock:
+                    estado_app["errores_github"] = (
+                        estado_app.get(
+                            "errores_github",
+                            0
+                        ) + 1
+                    )
+
+                return False
+
+        else:
+
+            print(
+                f"[GITHUB ERROR] Error obteniendo SHA: "
+                f"{response.status_code}"
+            )
+
+            with lock:
+                estado_app["errores_github"] = (
+                    estado_app.get(
+                        "errores_github",
+                        0
+                    ) + 1
+                )
+
+            return False
+
+        # ======================================================
+        # PREPARAR COMMIT
+        # ======================================================
 
         datos = {
-            "message": "Actualizar buy_bot_state.json",
+            "message": (
+                "Actualizar buy_bot_state.json"
+            ),
             "content": contenido_base64
         }
 
         if sha:
             datos["sha"] = sha
+
+        # ======================================================
+        # GUARDAR
+        # ======================================================
 
         response = requests.put(
             url,
@@ -269,20 +369,50 @@ def guardar_estado():
         )
 
         if response.status_code in (200, 201):
-            print("[GITHUB] Estado guardado correctamente")
-        else:
+
             print(
-                f"[GITHUB ERROR] "
-                f"{response.status_code} | "
-                f"{response.text[:200]}"
+                "[GITHUB] Estado guardado correctamente"
             )
 
-    except Exception as e:
+            return True
+
         print(
-            f"[GITHUB ERROR] No se pudo guardar estado: "
+            f"[GITHUB ERROR] "
+            f"{response.status_code} | "
+            f"{response.text[:300]}"
+        )
+
+        with lock:
+            estado_app["errores_github"] = (
+                estado_app.get(
+                    "errores_github",
+                    0
+                ) + 1
+            )
+
+        return False
+
+    except Exception as e:
+
+        print(
+            f"[GITHUB ERROR] "
+            f"No se pudo guardar estado: "
             f"{type(e).__name__}: {e}"
         )
 
+        with lock:
+            estado_app["errores_github"] = (
+                estado_app.get(
+                    "errores_github",
+                    0
+                ) + 1
+            )
+
+        return False
+
+    finally:
+
+        GITHUB_LOCK.release()
 
 def cargar_estado():
     global price_cache
@@ -1514,24 +1644,81 @@ def formatear_tiempo_desde(timestamp):
 
 
 def obtener_precio_actual_comando(skin_name):
+    """
+    Obtiene el mejor dato disponible para los comandos de Telegram.
 
-    # Primero intentamos usar el cache actual
-    cache = price_cache.get(skin_name)
+    Prioridad:
+    1. Cache vigente
+    2. Última observación real de Steam
+
+    IMPORTANTE:
+    Nunca presenta un cache vencido como precio actual.
+    """
+
+    ahora = time.time()
+
+    with lock:
+        cache = price_cache.get(skin_name)
+
+    # ==========================================================
+    # CACHE
+    # ==========================================================
 
     if cache:
-
         precio = cache.get("buy_price")
+        timestamp = cache.get("timestamp", 0)
+        next_refresh = cache.get("next_refresh", 0)
 
         if precio is not None:
 
-            return {
+            # Cache todavía vigente
+            if ahora < next_refresh:
+
+                return {
+                    "precio": precio,
+                    "fuente": "cache",
+                    "timestamp": timestamp,
+                    "actual": True,
+                    "cache_vigente": True,
+                    "segundos_antiguedad": max(
+                        0,
+                        ahora - timestamp
+                    ),
+                    "segundos_para_refresh": max(
+                        0,
+                        next_refresh - ahora
+                    )
+                }
+
+            # Cache vencido:
+            # NO lo presentamos como actual.
+            cache_vencido = {
                 "precio": precio,
-                "fuente": "cache",
-                "timestamp": cache.get("timestamp")
+                "fuente": "cache_expirado",
+                "timestamp": timestamp,
+                "actual": False,
+                "cache_vigente": False,
+                "segundos_antiguedad": max(
+                    0,
+                    ahora - timestamp
+                ),
+                "segundos_para_refresh": 0
             }
 
-    # Si no hay cache, usamos la última observación real
-    historial = historial_precios.get(skin_name, [])
+        else:
+            cache_vencido = None
+
+    else:
+        cache_vencido = None
+
+    # ==========================================================
+    # ÚLTIMA OBSERVACIÓN REAL DE STEAM
+    # ==========================================================
+
+    historial = historial_precios.get(
+        skin_name,
+        []
+    )
 
     if historial:
 
@@ -1544,16 +1731,39 @@ def obtener_precio_actual_comando(skin_name):
             if precio is None:
                 precio = observacion.get("buy_price")
 
+            timestamp = observacion.get(
+                "timestamp"
+            )
+
             if precio is not None:
+
+                antiguedad = (
+                    ahora - timestamp
+                    if timestamp
+                    else None
+                )
 
                 return {
                     "precio": precio,
-                    "fuente": "historial",
-                    "timestamp": observacion.get("timestamp")
+                    "fuente": "steam",
+                    "timestamp": timestamp,
+                    "actual": False,
+                    "cache_vigente": False,
+                    "segundos_antiguedad": max(
+                        0,
+                        antiguedad
+                    ) if antiguedad is not None else None,
+                    "segundos_para_refresh": 0
                 }
 
-    return None
+    # ==========================================================
+    # NO HAY HISTORIAL
+    # ==========================================================
 
+    if cache_vencido:
+        return cache_vencido
+
+    return None
 
 def comando_estado():
 
@@ -1790,6 +2000,22 @@ def comando_precios():
         precio = info["precio"]
         fuente = info["fuente"]
 
+        actual = info.get(
+            "actual",
+            False
+        )
+
+        antiguedad = info.get(
+            "segundos_antiguedad"
+        )
+
+        if actual:
+            estado_dato = "🟢 ACTUAL"
+        elif fuente == "cache_expirado":
+            estado_dato = "🟠 CACHE VENCIDO"
+        else:
+            estado_dato = "🟡 ÚLTIMA OBSERVACIÓN"
+
         venta = obtener_datos_venta(
             skin_name
         )
@@ -1839,8 +2065,8 @@ def comando_precios():
                 f"   🧾 Pagaste: ${venta['pagado']:.2f}\n"
                 f"   {resultado}\n"
                 f"   {estado_objetivo}\n"
-                f"   📡 {fuente} "
-                f"({formatear_tiempo_desde(info['timestamp'])})\n\n"
+                f"   📡 {estado_dato}\n"
+                f"   🕒 {formatear_tiempo_desde(info['timestamp'])}\n\n"
             )
 
         else:
@@ -1878,6 +2104,9 @@ def comando_objetivos():
         )
 
         if not info:
+            continue
+
+        if not info.get("actual", False):
             continue
 
         precio = info["precio"]
