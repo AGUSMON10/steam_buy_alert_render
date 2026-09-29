@@ -414,36 +414,6 @@ def guardar_estado():
 
         GITHUB_LOCK.release()
 
-stats_diarias = {
-    "ciclos": 0,
-    "skins_revisadas": 0,
-    "requests_steam": 0,
-    "requests_exitosas": 0,
-    "requests_fallidas": 0,
-    "cache_hits": 0,
-    "alertas_enviadas": 0,
-    "pausas_programadas": 0
-}
-
-fecha_stats = datetime.now(ZONA_ARG).date().isoformat()
-ultima_fecha_resumen = fecha_stats
-
-# =========================
-# HISTORIAL DIARIO DE SKINS
-# =========================
-
-historial_diario = {}
-
-for skin in skins_a_vigilar:
-    historial_diario[skin] = {
-        "inicial": None,
-        "actual": None,
-        "minimo": None,
-        "maximo": None,
-        "consultas_steam": 0,
-        "alcanzo_objetivo": False
-    }
-
 def cargar_estado():
     global price_cache
     global historial_precios
@@ -619,6 +589,36 @@ stats = {
     "alertas_enviadas": 0,
     "tiempo_consultas": 0.0
 }
+
+stats_diarias = {
+    "ciclos": 0,
+    "skins_revisadas": 0,
+    "requests_steam": 0,
+    "requests_exitosas": 0,
+    "requests_fallidas": 0,
+    "cache_hits": 0,
+    "alertas_enviadas": 0,
+    "pausas_programadas": 0
+}
+
+fecha_stats = datetime.now(ZONA_ARG).date().isoformat()
+ultima_fecha_resumen = fecha_stats
+
+# =========================
+# HISTORIAL DIARIO DE SKINS
+# =========================
+
+historial_diario = {}
+
+for skin in skins_a_vigilar:
+    historial_diario[skin] = {
+        "inicial": None,
+        "actual": None,
+        "minimo": None,
+        "maximo": None,
+        "consultas_steam": 0,
+        "alcanzo_objetivo": False
+    }
 
 # =========================
 # CONTROL GLOBAL STEAM 429
