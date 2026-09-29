@@ -2428,35 +2428,9 @@ def comando_historial(argumento):
 
     if info_actual:
 
-    precio = info_actual["precio"]
-
-    actual = info_actual.get(
-        "actual",
-        False
-    )
-
-    fuente = info_actual.get(
-        "fuente",
-        ""
-    )
-
-    if actual:
-
-        estado_dato = "🟢 ACTUAL"
-
-    elif fuente == "cache_expirado":
-
-        estado_dato = "🟠 CACHE VENCIDO"
-
-    else:
-
-        estado_dato = "🟡 ÚLTIMA OBSERVACIÓN"
-
-    mensaje += (
-        f"💵 Precio: ${precio:.2f}\n"
-        f"📡 {estado_dato}\n"
-        f"🕒 {formatear_tiempo_desde(info_actual['timestamp'])}\n"
-    )
+        mensaje += (
+            f"💵 Actual: ${info_actual['precio']:.2f}\n"
+        )
 
     periodos = [
         ("1h", "precio_1h", "variacion_1h"),
