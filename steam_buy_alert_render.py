@@ -3300,76 +3300,76 @@ def worker(grupo_skins, worker_id):
 
                 if debe_alertar:
 
-                steam_url = (
-                    "steam://openurl/"
-                    "https://steamcommunity.com/market/listings/730/"
-                    + requests.utils.quote(
-                        nombre_real,
-                        safe=""
-                    )
-                )
-
-                datos_venta = obtener_datos_venta(skin_name)
-
-                if datos_venta:
-
-                    pagado = datos_venta["pagado"]
-                    perdida_maxima = datos_venta["perdida_maxima"]
-                    neto_minimo = datos_venta["neto_minimo"]
-                    precio_break_even = datos_venta["precio_break_even"]
-
-                    neto_actual = calcular_neto_venta(precio_actual)
-                    resultado_actual = neto_actual - pagado
-
-                    if resultado_actual >= 0:
-                        resultado_texto = (
-                            f"🟢 Ganancia: ${resultado_actual:.2f}"
+                    steam_url = (
+                        "steam://openurl/"
+                        "https://steamcommunity.com/market/listings/730/"
+                        + requests.utils.quote(
+                            nombre_real,
+                            safe=""
                         )
+                    )
+
+                    datos_venta = obtener_datos_venta(skin_name)
+
+                    if datos_venta:
+
+                        pagado = datos_venta["pagado"]
+                        perdida_maxima = datos_venta["perdida_maxima"]
+                        neto_minimo = datos_venta["neto_minimo"]
+                        precio_break_even = datos_venta["precio_break_even"]
+
+                        neto_actual = calcular_neto_venta(precio_actual)
+                        resultado_actual = neto_actual - pagado
+
+                        if resultado_actual >= 0:
+                            resultado_texto = (
+                                f"🟢 Ganancia: ${resultado_actual:.2f}"
+                            )
+                        else:
+                            resultado_texto = (
+                                f"🔻 Pérdida: ${abs(resultado_actual):.2f}"
+                            )
+
+                        mensaje = (
+                            f"🚨 OBJETIVO DE VENTA\n\n"
+                            f"{skin_name}\n\n"
+                            f"💵 Mejor Buy Order: ${precio_actual:.2f}\n"
+                            f"💳 Recibís neto: ${neto_actual:.2f}\n\n"
+                            f"💰 Pagaste: ${pagado:.2f}\n"
+                            f"{resultado_texto}\n"
+                            f"🎯 Pérdida máxima: ${perdida_maxima:.2f}\n\n"
+                            f"🎯 Objetivo Buy Order: ${precio_objetivo:.2f}\n"
+                            f"⚖️ Break-even: ${precio_break_even:.2f}\n\n"
+                            f"✅ OBJETIVO ALCANZADO\n\n"
+                            f"{steam_url}"
+                        )
+
                     else:
-                        resultado_texto = (
-                            f"🔻 Pérdida: ${abs(resultado_actual):.2f}"
+
+                        mensaje = (
+                            f"🚨 OBJETIVO DE VENTA\n\n"
+                            f"{skin_name}\n\n"
+                            f"💵 Mejor Buy Order: ${precio_actual:.2f}\n"
+                            f"🎯 Objetivo: ${precio_objetivo:.2f}\n\n"
+                            f"{steam_url}"
                         )
 
-                    mensaje = (
-                        f"🚨 OBJETIVO DE VENTA\n\n"
-                        f"{skin_name}\n\n"
-                        f"💵 Mejor Buy Order: ${precio_actual:.2f}\n"
-                        f"💳 Recibís neto: ${neto_actual:.2f}\n\n"
-                        f"💰 Pagaste: ${pagado:.2f}\n"
-                        f"{resultado_texto}\n"
-                        f"🎯 Pérdida máxima: ${perdida_maxima:.2f}\n\n"
-                        f"🎯 Objetivo Buy Order: ${precio_objetivo:.2f}\n"
-                        f"⚖️ Break-even: ${precio_break_even:.2f}\n\n"
-                        f"✅ OBJETIVO ALCANZADO\n\n"
-                        f"{steam_url}"
-                    )
+                    envio_exitoso = enviar_telegram(mensaje)
 
-                else:
+                    if envio_exitoso:
+                        notificados[skin_name] = precio_actual
 
-                    mensaje = (
-                        f"🚨 OBJETIVO DE VENTA\n\n"
-                        f"{skin_name}\n\n"
-                        f"💵 Mejor Buy Order: ${precio_actual:.2f}\n"
-                        f"🎯 Objetivo: ${precio_objetivo:.2f}\n\n"
-                        f"{steam_url}"
-                    )
+                        with lock:
+                            stats["alertas_enviadas"] += 1
+                            stats_diarias["alertas_enviadas"] += 1
 
-                envio_exitoso = enviar_telegram(mensaje)
-
-                if envio_exitoso:
-                    notificados[skin_name] = precio_actual
-
-                    with lock:
-                        stats["alertas_enviadas"] += 1
-                        stats_diarias["alertas_enviadas"] += 1
-
-                    guardar_estado()
-                else:
-                    print(
-                        f"[ALERTA NO CONFIRMADA] {skin_name} | "
-                        "Telegram no confirmó el envío. "
-                        "Se volverá a intentar en una próxima consulta."
-                    )
+                        guardar_estado()
+                    else:
+                        print(
+                            f"[ALERTA NO CONFIRMADA] {skin_name} | "
+                            "Telegram no confirmó el envío. "
+                            "Se volverá a intentar en una próxima consulta."
+                        )
 
             # ==========================================
             # ESPERA CORTA ENTRE SKINS
