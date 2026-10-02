@@ -65,7 +65,10 @@ if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
     print(
         "[ERROR] Faltan variables de entorno: TELEGRAM_BOT_TOKEN y/o TELEGRAM_CHAT_ID"
     )
-    print("Configúralas en la herramienta de Secrets de Replit")
+    print(
+    "Configúralas en Environment Variables / Secrets "
+    "de Render."
+    )
     exit(1)
 
 # ==========================================================
@@ -139,11 +142,9 @@ ITEM_NAME_IDS = {
     "★ StatTrak™ Paracord Knife | Blue Steel (Minimal Wear)": 176097689,
     "★ StatTrak™ Kukri Knife | Blue Steel (Minimal Wear)": 176414344,
     "★ Paracord Knife | Stained (Factory New)": 176100379,
-    "★ StatTrak™ Paracord Knife | Crimson Web (Minimal Wear)": 176105406,
     "★ StatTrak™ Falchion Knife | Black Laminate (Factory New)": 176283223,
     "★ StatTrak™ Falchion Knife | Lore (Minimal Wear)": 176263373,
     "★ Paracord Knife | Blue Steel (Factory New)": 176099222,
-    "★ Bowie Knife | Tiger Tooth (Minimal Wear)": 175881329,
     "M4A4 | Asiimov (Well-Worn)": 3455082,
 }
 
@@ -3262,21 +3263,42 @@ def worker(grupo_skins, worker_id):
                 ))}s"
             )
 
+            # ==================================================
+            # REARMAR ALERTA SI EL PRECIO VOLVIÓ A BAJAR
+            # ==================================================
+
+            if precio_actual < precio_objetivo:
+
+                if skin_name in notificados:
+
+                    del notificados[skin_name]
+
+                    print(
+                        f"[ALERTA REARMADA] {skin_name} | "
+                        f"${precio_actual:.2f} volvió a estar "
+                        f"por debajo del objetivo "
+                        f"${precio_objetivo:.2f}"
+                    )
+
+                    guardar_estado()
+
             # ==========================================
             # ALERTA
             # ==========================================
 
-            ultima_alerta = notificados.get(
-                skin_name
-            )
+            ultima_alerta = notificados.get(skin_name)
 
-            if (
-                precio_actual >= precio_objetivo
-                and (
+            if precio_actual >= precio_objetivo:
+
+                # Si nunca avisamos, avisar.
+                # Si ya avisamos pero el precio volvió a superar
+                # el objetivo después de haber bajado, volver a avisar.
+                debe_alertar = (
                     ultima_alerta is None
                     or precio_actual > ultima_alerta
                 )
-            ):
+
+                if debe_alertar:
 
                 steam_url = (
                     "steam://openurl/"
@@ -3467,6 +3489,7 @@ def worker(grupo_skins, worker_id):
             stats["requests_exitosas"] = 0
             stats["requests_fallidas"] = 0
             stats["cache_hits"] = 0
+            stats["alertas_enviadas"] = 0
             stats["tiempo_consultas"] = 0.0
 
         # ==========================================
