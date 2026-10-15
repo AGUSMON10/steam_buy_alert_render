@@ -1,3 +1,10 @@
+"""Bot de alertas de buy orders de Steam para Render.
+
+Versión revisada: snapshot de estado independiente, manejo más seguro del estado
+compartido, validación básica de datos persistidos y long polling de Telegram sin
+descartar actualizaciones pendientes al iniciar.
+"""
+
 import random
 import requests
 import time
@@ -5,7 +12,8 @@ import os
 import threading
 import re
 import json
-from flask import Flask, jsonify
+from pathlib import Path
+from flask import Flask, jsonify, request, Response, render_template_string
 from datetime import datetime
 import copy
 from zoneinfo import ZoneInfo
@@ -865,6 +873,167 @@ def status():
             "notificaciones_enviadas": len(notificados)
         }
     return jsonify(snapshot)
+
+
+# ==========================================================
+# DASHBOARD WEB + API DE DATOS
+# ==========================================================
+# Seguridad opcional recomendada en Render:
+# DASHBOARD_USERNAME y DASHBOARD_PASSWORD como variables secretas.
+# Si ambas existen, /dashboard y /api/dashboard requieren Basic Auth.
+
+DASHBOARD_HTML = (
+    Path(__file__).with_name("dashboard.html").read_text(encoding="utf-8")
+)
+
+
+def _dashboard_auth_ok():
+    """Basic Auth opcional para no exponer el panel si se configura en Render."""
+    username = os.environ.get("DASHBOARD_USERNAME")
+    password = os.environ.get("DASHBOARD_PASSWORD")
+    if not username or not password:
+        return True
+    auth = request.authorization
+    return bool(auth and auth.username == username and auth.password == password)
+
+
+def _dashboard_unauthorized():
+    return Response(
+        "Autenticación requerida para el dashboard.",
+        401,
+        {"WWW-Authenticate": 'Basic realm="Steam Watch Dashboard"'}
+    )
+
+
+@app.route("/dashboard")
+def dashboard():
+    if not _dashboard_auth_ok():
+        return _dashboard_unauthorized()
+    return render_template_string(DASHBOARD_HTML)
+
+
+@app.route("/api/dashboard")
+def api_dashboard():
+    if not _dashboard_auth_ok():
+        return _dashboard_unauthorized()
+
+    with lock:
+        skins = []
+        now = time.time()
+        for skin_name, config in skins_a_vigilar.items():
+            sale = obtener_datos_venta(skin_name) or {}
+            cache = copy.deepcopy(price_cache.get(skin_name, {}))
+            daily = copy.deepcopy(historial_diario.get(skin_name, {}))
+            hist = copy.deepcopy(historial_precios.get(skin_name, []))
+            current = cache.get("buy_price")
+            try:
+                current = float(current) if current is not None else None
+            except (TypeError, ValueError):
+                current = None
+            net = calcular_neto_venta(current) if current is not None else None
+            pnl = net - float(config["pagado"]) if net is not None else None
+            target = sale.get("precio_objetivo")
+            timestamp = cache.get("timestamp") or cache.get("updated_at")
+            if timestamp is None and cache.get("next_refresh") is not None:
+                # El TTL permite mostrar si está vencida, pero no inventar hora exacta.
+                timestamp = cache.get("next_refresh") - CACHE_MIN_TTL
+            day_min = daily.get("minimo")
+            day_max = daily.get("maximo")
+            daily_change = None
+            initial = daily.get("inicial")
+            if current is not None and initial not in (None, 0):
+                daily_change = (current - float(initial)) / float(initial) * 100
+            ttl = cache.get("next_refresh")
+            skins.append({
+                "skin": skin_name,
+                "paid": float(config["pagado"]),
+                "loss_limit": float(config["perdida_maxima"]),
+                "target": target,
+                "break_even": sale.get("precio_break_even"),
+                "current": current,
+                "net": net,
+                "pnl": pnl,
+                "target_reached": bool(current is not None and target is not None and current >= target),
+                "reached_today": bool(daily.get("alcanzo_objetivo", False)),
+                "daily_change_pct": daily_change,
+                "day_min": day_min,
+                "day_max": day_max,
+                "daily_initial": initial,
+                "queries_today": daily.get("consultas_steam", 0),
+                "last_timestamp": timestamp,
+                "next_refresh": ttl,
+                "ttl_seconds": max(0, int(ttl - now)) if ttl else None,
+                "from_cache": bool(cache.get("from_cache", False)),
+                "cache_fresh": bool(ttl and ttl > now),
+                "cache_error": cache.get("error"),
+                "history_points": len(hist)
+            })
+
+        state = copy.deepcopy(estado_app)
+        stats_snapshot = copy.deepcopy(stats)
+        daily_stats_snapshot = copy.deepcopy(stats_diarias)
+        alerts_snapshot = copy.deepcopy(notificados)
+        fall_snapshot = copy.deepcopy(alertas_caida)
+        history_snapshot = copy.deepcopy(historial_precios)
+        daily_history_snapshot = copy.deepcopy(historial_diario)
+        cycle = ciclo_numero
+        reviewed = skins_revisadas_total
+        last_scan = ultimo_escaneo or state.get("ultimo_escaneo")
+
+    history = {}
+    for skin_name, points in history_snapshot.items():
+        valid = []
+        for point in points if isinstance(points, list) else []:
+            try:
+                ts = float(point.get("timestamp"))
+                price = float(point.get("precio"))
+                if price > 0:
+                    valid.append({"timestamp": ts, "price": price})
+            except (AttributeError, TypeError, ValueError):
+                continue
+        history[skin_name] = valid[-250:]
+
+    alert_items = []
+    for skin_name, value in alerts_snapshot.items():
+        if isinstance(value, dict):
+            ts = value.get("timestamp") or value.get("time")
+            alert_items.append({"skin": skin_name, "timestamp": ts, "tipo": "Notificación de objetivo"})
+        else:
+            alert_items.append({"skin": skin_name, "timestamp": None, "tipo": "Notificación de objetivo"})
+    for skin_name, value in fall_snapshot.items():
+        if isinstance(value, dict):
+            ts = value.get("timestamp") or value.get("time")
+            alert_items.append({"skin": skin_name, "timestamp": ts, "tipo": "Alerta de caída acelerada"})
+    alert_items.sort(key=lambda x: x.get("timestamp") or 0, reverse=True)
+
+    total_errors = sum(int(state.get(k, 0) or 0) for k in (
+        "errores", "errores_429", "errores_timeout", "errores_http",
+        "errores_telegram", "errores_github"
+    ))
+    pnl_values = [x["pnl"] for x in skins if x["pnl"] is not None]
+    net_values = [x["net"] for x in skins if x["net"] is not None]
+    return jsonify({
+        "generated_at": datetime.now(ZONA_ARG).isoformat(),
+        "bot_version": "dashboard-1",
+        "estado_app": state,
+        "ultimo_escaneo": last_scan,
+        "ciclo_numero": cycle,
+        "skins_revisadas_total": reviewed,
+        "stats": stats_snapshot,
+        "stats_diarias": daily_stats_snapshot,
+        "historial_diario": daily_history_snapshot,
+        "skins": skins,
+        "history": history,
+        "alertas": alert_items[:30],
+        "kpis": {
+            "skins": len(skins),
+            "targets": sum(1 for x in skins if x["target_reached"]),
+            "net": sum(net_values),
+            "pnl": sum(pnl_values),
+            "alerts": len(alerts_snapshot),
+            "errors": total_errors
+        }
+    })
 
 def registrar_historial_precio(skin_name, precio):
     """Registra precios reales de Steam y conserva hasta 48 h / 500 puntos."""
