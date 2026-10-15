@@ -7,13 +7,14 @@ import re
 import json
 from flask import Flask, jsonify
 from datetime import datetime
-import builtins
+import copy
 from zoneinfo import ZoneInfo
 
 ZONA_ARG = ZoneInfo("America/Argentina/Buenos_Aires")
 
 
-# Redefinir print global con flush automático
+# Log simple con flush automático, limitado a este módulo.
+# No se modifica builtins.print globalmente, para no afectar librerías externas.
 original_print = print
 
 def normalizar(texto):
@@ -54,7 +55,7 @@ def flush_print(*args, **kwargs):
     timestamp = datetime.now().strftime("%H:%M:%S")
     original_print(f"[{timestamp}]", *args, **kwargs)
 
-builtins.print = flush_print
+print = flush_print  # Solo afecta a este módulo; no modifica builtins globales
 
 # Configuración desde variables de entorno
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN")
@@ -179,7 +180,7 @@ fecha_stats = datetime.now(ZONA_ARG).date().isoformat()
 ultima_fecha_resumen = None
 
 GITHUB_LOCK = threading.Lock()
-lock = threading.Lock()
+lock = threading.RLock()
 STATE_FILE = "buy_bot_state.json"
 price_cache = {}
 
@@ -248,19 +249,21 @@ def guardar_estado():
 
         with lock:
 
-            estado = {
+            # Snapshot independiente: json.dumps se ejecuta fuera del lock,
+            # así que no debe conservar referencias a diccionarios mutables.
+            estado = copy.deepcopy({
                 "price_cache": price_cache,
                 "notificados": notificados,
                 "alertas_caida": alertas_caida,
                 "ciclo_numero": ciclo_numero,
                 "skins_revisadas_total": skins_revisadas_total,
-                "estado_app": estado_app.copy(),
+                "estado_app": estado_app,
                 "historial_diario": historial_diario,
                 "fecha_stats": fecha_stats,
-                "stats_diarias": stats_diarias.copy(),
+                "stats_diarias": stats_diarias,
                 "historial_precios": historial_precios,
                 "ultima_fecha_resumen": ultima_fecha_resumen
-            }
+            })
 
         # ======================================================
         # SERIALIZAR
@@ -481,10 +484,13 @@ def cargar_estado():
         ).decode("utf-8")
 
         estado = json.loads(contenido)
+        if not isinstance(estado, dict):
+            raise ValueError("El archivo de estado no contiene un objeto JSON")
 
         with lock:
 
-            price_cache = estado.get("price_cache", {})
+            price_cache_guardado = estado.get("price_cache", {})
+            price_cache = price_cache_guardado if isinstance(price_cache_guardado, dict) else {}
             historial_guardado_precios = estado.get(
                 "historial_precios",
                 {}
@@ -495,10 +501,8 @@ def cargar_estado():
             else:
                 historial_precios = {}
 
-            notificados = estado.get(
-                "notificados",
-                {}
-            )
+            notificados_guardados = estado.get("notificados", {})
+            notificados = notificados_guardados if isinstance(notificados_guardados, dict) else {}
 
             alertas_caida_guardadas = estado.get(
                 "alertas_caida",
@@ -513,15 +517,15 @@ def cargar_estado():
             else:
                 alertas_caida = {}
 
-            ciclo_numero = estado.get(
-                "ciclo_numero",
-                0
-            )
+            try:
+                ciclo_numero = max(0, int(estado.get("ciclo_numero", 0)))
+            except (TypeError, ValueError):
+                ciclo_numero = 0
 
-            skins_revisadas_total = estado.get(
-                "skins_revisadas_total",
-                0
-            )
+            try:
+                skins_revisadas_total = max(0, int(estado.get("skins_revisadas_total", 0)))
+            except (TypeError, ValueError):
+                skins_revisadas_total = 0
 
             estado_app_guardado = estado.get(
                 "estado_app"
@@ -852,72 +856,45 @@ def home():
 @app.route('/status')
 def status():
     """Endpoint detallado de estado"""
-    return jsonify({
-        "activo": estado_app["activo"],
-        "ultimo_escaneo": estado_app["ultimo_escaneo"],
-        "errores_totales": estado_app["errores"],
-        "items_vigilados": len(skins_a_vigilar),
-        "notificaciones_enviadas": len(notificados)
-    })
+    with lock:
+        snapshot = {
+            "activo": estado_app.get("activo", False),
+            "ultimo_escaneo": estado_app.get("ultimo_escaneo"),
+            "errores_totales": estado_app.get("errores", 0),
+            "items_vigilados": len(skins_a_vigilar),
+            "notificaciones_enviadas": len(notificados)
+        }
+    return jsonify(snapshot)
 
 def registrar_historial_precio(skin_name, precio):
-    """
-    Guarda únicamente precios reales obtenidos desde Steam.
-    Mantiene aproximadamente las últimas 48 horas.
-    """
-
+    """Registra precios reales de Steam y conserva hasta 48 h / 500 puntos."""
     if precio is None:
         return
-
     try:
         precio = float(precio)
     except (ValueError, TypeError):
         return
-
     if precio <= 0:
         return
 
     ahora = time.time()
+    with lock:
+        historial = historial_precios.setdefault(skin_name, [])
+        if historial:
+            ultimo = historial[-1]
+            if (
+                ultimo.get("precio") == precio
+                and ahora - ultimo.get("timestamp", 0) < 30
+            ):
+                return
 
-    if skin_name not in historial_precios:
-        historial_precios[skin_name] = []
-
-    historial = historial_precios[skin_name]
-
-    # Evitar registrar exactamente el mismo precio
-    # si fue consultado prácticamente al mismo tiempo.
-    if historial:
-
-        ultimo = historial[-1]
-
-        ultimo_precio = ultimo.get("precio")
-        ultimo_timestamp = ultimo.get("timestamp", 0)
-
-        if (
-            ultimo_precio == precio
-            and ahora - ultimo_timestamp < 30
-        ):
-            return
-
-    historial.append({
-        "timestamp": ahora,
-        "precio": precio
-    })
-
-    # Mantener solamente las últimas 48 horas
-    limite = ahora - (48 * 60 * 60)
-
-    historial_precios[skin_name] = [
-        dato
-        for dato in historial
-        if dato.get("timestamp", 0) >= limite
-    ]
-
-    # Seguridad: máximo 500 registros por skin
-    if len(historial_precios[skin_name]) > 500:
-        historial_precios[skin_name] = (
-            historial_precios[skin_name][-500:]
-        )
+        historial.append({"timestamp": ahora, "precio": precio})
+        limite = ahora - (48 * 60 * 60)
+        historial = [
+            dato for dato in historial
+            if isinstance(dato, dict) and dato.get("timestamp", 0) >= limite
+        ]
+        historial_precios[skin_name] = historial[-500:]
 
 def obtener_precio_historico(skin_name, horas):
     """
@@ -928,7 +905,8 @@ def obtener_precio_historico(skin_name, horas):
     apagado o sin datos durante varias horas.
     """
 
-    historial = historial_precios.get(skin_name, [])
+    with lock:
+        historial = copy.deepcopy(historial_precios.get(skin_name, []))
 
     if not historial:
         return None
@@ -1087,16 +1065,12 @@ def detectar_caida_acelerada(
 
     ahora = time.time()
 
-    ultima_alerta = alertas_caida.get(
-        skin_name,
-        0
-    )
-
-    # No volver a avisar durante 6 horas
-    if ahora - ultima_alerta < 6 * 60 * 60:
-        return None
-
-    alertas_caida[skin_name] = ahora
+    with lock:
+        ultima_alerta = alertas_caida.get(skin_name, 0)
+        # No volver a avisar durante 6 horas
+        if ahora - ultima_alerta < 6 * 60 * 60:
+            return None
+        alertas_caida[skin_name] = ahora
 
     return analisis
 
@@ -2810,48 +2784,10 @@ def escuchar_telegram():
 
     offset = None
     ultimo_resumen_manual = 0
+    errores_409 = 0
 
-    try:
-
-        url_inicial = (
-            f"https://api.telegram.org/"
-            f"bot{TELEGRAM_BOT_TOKEN}/getUpdates"
-        )
-
-        respuesta_inicial = requests.get(
-            url_inicial,
-            params={
-                "timeout": 0
-            },
-            timeout=10
-        )
-
-        if respuesta_inicial.status_code == 200:
-
-            datos_iniciales = respuesta_inicial.json()
-
-            actualizaciones_pendientes = (
-                datos_iniciales.get("result", [])
-            )
-
-            if actualizaciones_pendientes:
-
-                offset = (
-                    actualizaciones_pendientes[-1]["update_id"] + 1
-                )
-
-                print(
-                    f"[TELEGRAM] Se descartaron "
-                    f"{len(actualizaciones_pendientes)} "
-                    f"actualizaciones pendientes"
-                )
-
-    except Exception as e:
-
-        print(
-            f"[TELEGRAM] No se pudieron limpiar "
-            f"actualizaciones pendientes: {e}"
-        )
+    # No se descartan actualizaciones pendientes al arrancar: así los comandos
+    # enviados mientras el servicio estaba reiniciándose no se pierden.
 
     while estado_app["activo"]:
 
@@ -2882,23 +2818,26 @@ def escuchar_telegram():
                     f"{response.status_code}"
                 )
 
-                # Telegram 409 = otra instancia está usando getUpdates
+                # Telegram 409 suele indicar otra instancia con el MISMO token.
+                # Esperar reduce ruido, pero no resuelve una instancia duplicada.
                 if response.status_code == 409:
-
+                    errores_409 += 1
+                    espera = min(30 * errores_409, 180)
                     print(
-                        "[TELEGRAM] ERROR 409: "
-                        "hay otra instancia del bot usando getUpdates. "
-                        "Esperando 30 segundos..."
+                        "[TELEGRAM] ERROR 409: otra instancia puede estar usando "
+                        f"getUpdates con este token. Reintento en {espera}s. "
+                        "Verificá que no haya otro servicio/deploy usando el mismo token."
                     )
-
-                    time.sleep(30)
-
+                    with lock:
+                        estado_app["errores_telegram"] = estado_app.get("errores_telegram", 0) + 1
+                    time.sleep(espera)
                 else:
-
+                    with lock:
+                        estado_app["errores_telegram"] = estado_app.get("errores_telegram", 0) + 1
                     time.sleep(5)
-
                 continue
 
+            errores_409 = 0
             data = response.json()
 
             if not data.get("ok"):
@@ -3275,10 +3214,12 @@ def worker(grupo_skins, worker_id):
 
             if precio_actual < precio_objetivo:
 
-                if skin_name in notificados:
+                with lock:
+                    alerta_previa = skin_name in notificados
+                    if alerta_previa:
+                        del notificados[skin_name]
 
-                    del notificados[skin_name]
-
+                if alerta_previa:
                     print(
                         f"[ALERTA REARMADA] {skin_name} | "
                         f"${precio_actual:.2f} volvió a estar "
@@ -3292,7 +3233,8 @@ def worker(grupo_skins, worker_id):
             # ALERTA
             # ==========================================
 
-            ultima_alerta = notificados.get(skin_name)
+            with lock:
+                ultima_alerta = notificados.get(skin_name)
 
             if precio_actual >= precio_objetivo:
 
@@ -3363,9 +3305,8 @@ def worker(grupo_skins, worker_id):
                     envio_exitoso = enviar_telegram(mensaje)
 
                     if envio_exitoso:
-                        notificados[skin_name] = precio_actual
-
                         with lock:
+                            notificados[skin_name] = precio_actual
                             stats["alertas_enviadas"] += 1
                             stats_diarias["alertas_enviadas"] += 1
 
@@ -3389,11 +3330,9 @@ def worker(grupo_skins, worker_id):
         # FIN DEL CICLO
         # ==========================================
 
-        estado_app["ultimo_escaneo"] = (
-            datetime.now(ZONA_ARG).isoformat()
-        )
-
-        ciclo_numero += 1
+        with lock:
+            estado_app["ultimo_escaneo"] = datetime.now(ZONA_ARG).isoformat()
+            ciclo_numero += 1
 
         with lock:
             stats_diarias["ciclos"] += 1
@@ -3487,10 +3426,8 @@ def worker(grupo_skins, worker_id):
         # RESETEAR ESTADÍSTICAS DEL CICLO
         # ==========================================
 
-        skins_revisadas_total = 0
-
         with lock:
-
+            skins_revisadas_total = 0
             stats["requests_steam"] = 0
             stats["requests_exitosas"] = 0
             stats["requests_fallidas"] = 0
@@ -3515,7 +3452,9 @@ def worker(grupo_skins, worker_id):
         time.sleep(pausa)
 # 🔁 Ejecutar el servidor Flask en hilo separado
 def iniciar_servidor():
-    app.run(host="0.0.0.0", port=8080, threaded=True, use_reloader=False)
+    # Render define PORT; 8080 queda como fallback para ejecución local.
+    puerto = int(os.environ.get("PORT", "8080"))
+    app.run(host="0.0.0.0", port=puerto, threaded=True, use_reloader=False)
 
 if __name__ == "__main__":
 
