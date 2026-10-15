@@ -477,9 +477,11 @@ def cargar_estado():
             return
 
         if response.status_code != 200:
+            
             print(
-                f"[GITHUB ERROR] No se pudo cargar estado: "
-                f"{response.status_code}"
+                f"[TELEGRAM] Error getUpdates: "
+                f"{response.status_code} - "
+                f"{response.text[:500]}"
             )
             return
 
