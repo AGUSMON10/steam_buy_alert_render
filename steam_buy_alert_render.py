@@ -914,6 +914,42 @@ def dashboard():
     return render_template_string(DASHBOARD_HTML)
 
 
+def calcular_prioridad_oportunidad(current, target, timestamp, history, now=None):
+    """Score orientativo 0-100 con datos ya existentes; no realiza requests externos."""
+    now = now or time.time()
+    if current is None or target is None or float(target or 0) <= 0:
+        return {"score": 0, "label": "Sin datos"}
+
+    # Proximidad al objetivo: el precio actual se compara contra el objetivo configurado.
+    gap = (float(target) - float(current)) / float(target)
+    if gap <= 0:
+        proximity = 50
+    else:
+        proximity = max(0, 50 * (1 - min(gap, 0.25) / 0.25))
+
+    # Tendencia basada exclusivamente en puntos ya registrados (sin consultas adicionales).
+    trend = 0
+    valid = []
+    for point in (history or [])[-4:]:
+        try:
+            p = float(point.get("precio"))
+            ts = float(point.get("timestamp"))
+            if p > 0 and now - ts <= 48 * 3600:
+                valid.append((ts, p))
+        except (AttributeError, TypeError, ValueError):
+            pass
+    if len(valid) >= 2 and valid[0][1] > 0:
+        change_pct = (valid[-1][1] - valid[0][1]) / valid[0][1] * 100
+        # Una caída reciente sube prioridad para vigilar; una subida la reduce levemente.
+        trend = max(-10, min(15, -change_pct * 2))
+
+    age = max(0, now - float(timestamp)) if timestamp else None
+    freshness = 20 if age is not None and age <= 180 else 12 if age is not None and age <= 600 else 4 if age is not None and age <= 1800 else 0
+    score = int(round(max(0, min(100, proximity + 15 + trend + freshness))))
+    label = "Alta" if score >= 75 else "Media" if score >= 45 else "Baja"
+    return {"score": score, "label": label}
+
+
 @app.route("/api/dashboard")
 def api_dashboard():
     if not _dashboard_auth_ok():
@@ -946,8 +982,15 @@ def api_dashboard():
             if current is not None and initial not in (None, 0):
                 daily_change = (current - float(initial)) / float(initial) * 100
             ttl = cache.get("next_refresh")
+            prioridad = calcular_prioridad_oportunidad(
+                current, target, timestamp, hist, now
+            )
+            age_seconds = max(0, int(now - float(timestamp))) if timestamp else None
             skins.append({
                 "skin": skin_name,
+                "opportunity_score": prioridad["score"],
+                "opportunity_label": prioridad["label"],
+                "age_seconds": age_seconds,
                 "paid": float(config["pagado"]),
                 "loss_limit": float(config["perdida_maxima"]),
                 "target": target,
@@ -1008,15 +1051,20 @@ def api_dashboard():
             alert_items.append({"skin": skin_name, "timestamp": ts, "tipo": "Alerta de caída acelerada"})
     alert_items.sort(key=lambda x: x.get("timestamp") or 0, reverse=True)
 
-    total_errors = sum(int(state.get(k, 0) or 0) for k in (
-        "errores", "errores_429", "errores_timeout", "errores_http",
+    # `errores` is a general counter that often increments alongside a category counter.
+    # Use the greater of the general total and the sum of categorized totals to avoid
+    # presenting the same failure twice in the dashboard KPI.
+    errores_generales = int(state.get("errores", 0) or 0)
+    errores_por_categoria = sum(int(state.get(k, 0) or 0) for k in (
+        "errores_429", "errores_timeout", "errores_http",
         "errores_telegram", "errores_github"
     ))
+    total_errors = max(errores_generales, errores_por_categoria)
     pnl_values = [x["pnl"] for x in skins if x["pnl"] is not None]
     net_values = [x["net"] for x in skins if x["net"] is not None]
     return jsonify({
         "generated_at": datetime.now(ZONA_ARG).isoformat(),
-        "bot_version": "dashboard-1",
+        "bot_version": "dashboard-2",
         "estado_app": state,
         "ultimo_escaneo": last_scan,
         "ciclo_numero": cycle,
@@ -3429,6 +3477,18 @@ def worker(grupo_skins, worker_id):
                     )
 
                     datos_venta = obtener_datos_venta(skin_name)
+                    with lock:
+                        historial_score = copy.deepcopy(historial_precios.get(skin_name, []))
+                    score_data = calcular_prioridad_oportunidad(
+                        precio_actual,
+                        precio_objetivo,
+                        time.time(),
+                        historial_score,
+                    )
+                    linea_prioridad = (
+                        f"🧠 Prioridad de oportunidad: {score_data['score']}/100 "
+                        f"({score_data['label']})\n"
+                    )
 
                     if datos_venta:
 
@@ -3458,7 +3518,8 @@ def worker(grupo_skins, worker_id):
                             f"{resultado_texto}\n"
                             f"🎯 Pérdida máxima: ${perdida_maxima:.2f}\n\n"
                             f"🎯 Objetivo Buy Order: ${precio_objetivo:.2f}\n"
-                            f"⚖️ Break-even: ${precio_break_even:.2f}\n\n"
+                            f"⚖️ Break-even: ${precio_break_even:.2f}\n"
+                            f"{linea_prioridad}\n"
                             f"✅ OBJETIVO ALCANZADO\n\n"
                             f"{steam_url}"
                         )
@@ -3469,7 +3530,8 @@ def worker(grupo_skins, worker_id):
                             f"🚨 OBJETIVO DE VENTA\n\n"
                             f"{skin_name}\n\n"
                             f"💵 Mejor Buy Order: ${precio_actual:.2f}\n"
-                            f"🎯 Objetivo: ${precio_objetivo:.2f}\n\n"
+                            f"🎯 Objetivo: ${precio_objetivo:.2f}\n"
+                            f"{linea_prioridad}\n"
                             f"{steam_url}"
                         )
 
