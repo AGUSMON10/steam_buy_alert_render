@@ -135,8 +135,8 @@ skins_a_vigilar = {
         "perdida_maxima": 5.00
     },
 
-    "★ StatTrak™ Falchion Knife | Autotronic (Minimal Wear)": {
-        "pagado": 142.00,
+    "★ StatTrak™ Bowie Knife | Damascus Steel (Minimal Wear)": {
+        "pagado": 100.00,
         "perdida_maxima": 0.00
     },
 
@@ -160,7 +160,7 @@ ITEM_NAME_IDS = {
     "★ StatTrak™ Falchion Knife | Lore (Minimal Wear)": 176263373,
     "★ Paracord Knife | Blue Steel (Factory New)": 176099222,
     "M4A4 | Asiimov (Well-Worn)": 3455082,
-    "★ StatTrak™ Falchion Knife | Autotronic (Minimal Wear)": 176263237,
+    "★ StatTrak™ Bowie Knife | Damascus Steel (Minimal Wear)": 175880602,
 }
 
 notificados = {}
