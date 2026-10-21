@@ -12,6 +12,8 @@ import os
 import threading
 import re
 import json
+import math
+from decimal import Decimal, ROUND_CEILING, ROUND_HALF_UP
 from pathlib import Path
 from flask import Flask, jsonify, request, Response, render_template_string
 from datetime import datetime
@@ -19,6 +21,7 @@ import copy
 from zoneinfo import ZoneInfo
 
 ZONA_ARG = ZoneInfo("America/Argentina/Buenos_Aires")
+APP_START_TIME = time.time()
 
 
 # Log simple con flush automático, limitado a este módulo.
@@ -146,10 +149,14 @@ skins_a_vigilar = {
 # COMISIÓN STEAM
 # ==========================================================
 
-COMISION_STEAM = 0.130434782608695
-
-# Porcentaje que realmente recibimos después de la comisión
-NETO_STEAM = 1 - COMISION_STEAM
+# Estimación de comisión CS2: 5% Steam + 10% juego. Cada componente se
+# redondea hacia arriba al centavo y tiene mínimo de US$0.01. Steam puede
+# cambiar sus reglas; verificar contra el desglose real antes de operar.
+COMISION_STEAM = 0.15  # referencia informativa; el cálculo usa componentes
+COMISION_STEAM_BASE = Decimal("0.05")
+COMISION_JUEGO = Decimal("0.10")
+CENTAVO = Decimal("0.01")
+NETO_STEAM = 1 - COMISION_STEAM  # aproximación legacy; no usar para importes finales
 
 ITEM_NAME_IDS = {
     "★ Paracord Knife | Crimson Web (Minimal Wear)": 176097544,
@@ -180,7 +187,8 @@ estado_app = {
     "errores_timeout": 0,
     "errores_http": 0,
     "errores_telegram": 0,
-    "errores_github": 0
+    "errores_github": 0,
+    "ultimo_progreso": None
 }
 
 historial_diario = {}
@@ -222,15 +230,11 @@ def guardar_estado_si_corresponde():
     return exito
 
 def guardar_estado():
-    global estado_app
+    global estado_app, ULTIMO_GUARDADO_GITHUB
 
-    # Evita dos escrituras simultáneas en GitHub
-    if not GITHUB_LOCK.acquire(blocking=False):
-        print(
-            "[GITHUB] Ya hay un guardado en progreso. "
-            "Se omite este intento."
-        )
-        return False
+    # Serializa escrituras: nunca descartamos un guardado solo porque otro
+    # esté en curso. El ciclo también fuerza un guardado al terminar.
+    GITHUB_LOCK.acquire()
 
     try:
 
@@ -388,6 +392,7 @@ def guardar_estado():
 
         if response.status_code in (200, 201):
 
+            ULTIMO_GUARDADO_GITHUB = time.time()
             print(
                 "[GITHUB] Estado guardado correctamente"
             )
@@ -431,6 +436,65 @@ def guardar_estado():
     finally:
 
         GITHUB_LOCK.release()
+
+def _numero_finito(valor, minimo=None, maximo=None):
+    try:
+        n = float(valor)
+        if not math.isfinite(n):
+            return None
+        if minimo is not None and n < minimo:
+            return None
+        if maximo is not None and n > maximo:
+            return None
+        return n
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _normalizar_cache_estado(raw):
+    limpio = {}
+    if not isinstance(raw, dict):
+        return limpio
+    permitidas = set(skins_a_vigilar)
+    for skin, dato in raw.items():
+        if skin not in permitidas or not isinstance(dato, dict):
+            continue
+        precio = _numero_finito(dato.get("buy_price"), 0.01, 1000000)
+        ts = _numero_finito(dato.get("timestamp"), 0, time.time() + 86400)
+        next_refresh = _numero_finito(dato.get("next_refresh"), 0, time.time() + 86400 * 30)
+        if precio is None or ts is None or next_refresh is None:
+            continue
+        limpio[skin] = {
+            "buy_price": round(precio, 2),
+            "name": str(dato.get("name") or skin)[:250],
+            "timestamp": ts,
+            "next_refresh": next_refresh,
+        }
+    return limpio
+
+
+def _normalizar_historial_estado(raw):
+    limpio = {}
+    if not isinstance(raw, dict):
+        return limpio
+    permitidas = set(skins_a_vigilar)
+    ahora = time.time()
+    for skin, puntos in raw.items():
+        if skin not in permitidas or not isinstance(puntos, list):
+            continue
+        validos = []
+        for punto in puntos:
+            if not isinstance(punto, dict):
+                continue
+            precio = _numero_finito(punto.get("precio"), 0.01, 1000000)
+            ts = _numero_finito(punto.get("timestamp"), ahora - 48 * 3600, ahora + 300)
+            if precio is not None and ts is not None:
+                validos.append({"timestamp": ts, "precio": round(precio, 2)})
+        validos.sort(key=lambda x: x["timestamp"])
+        if validos:
+            limpio[skin] = validos[-500:]
+    return limpio
+
 
 def cargar_estado():
     global price_cache
@@ -479,7 +543,7 @@ def cargar_estado():
         if response.status_code != 200:
             
             print(
-                f"[TELEGRAM] Error getUpdates: "
+                f"[GITHUB] Error recuperando estado: "
                 f"{response.status_code} - "
                 f"{response.text[:500]}"
             )
@@ -499,33 +563,33 @@ def cargar_estado():
 
         with lock:
 
-            price_cache_guardado = estado.get("price_cache", {})
-            price_cache = price_cache_guardado if isinstance(price_cache_guardado, dict) else {}
+            price_cache = _normalizar_cache_estado(estado.get("price_cache", {}))
             historial_guardado_precios = estado.get(
                 "historial_precios",
                 {}
             )
 
-            if isinstance(historial_guardado_precios, dict):
-                historial_precios = historial_guardado_precios
-            else:
-                historial_precios = {}
+            historial_precios = _normalizar_historial_estado(historial_guardado_precios)
 
             notificados_guardados = estado.get("notificados", {})
-            notificados = notificados_guardados if isinstance(notificados_guardados, dict) else {}
+            notificados = {}
+            if isinstance(notificados_guardados, dict):
+                for skin, valor in notificados_guardados.items():
+                    precio = _numero_finito(valor, 0.01, 1000000)
+                    if skin in skins_a_vigilar and precio is not None:
+                        notificados[skin] = round(precio, 2)
 
             alertas_caida_guardadas = estado.get(
                 "alertas_caida",
                 {}
             )
 
-            if isinstance(
-                alertas_caida_guardadas,
-                dict
-            ):
-                alertas_caida = alertas_caida_guardadas
-            else:
-                alertas_caida = {}
+            alertas_caida = {}
+            if isinstance(alertas_caida_guardadas, dict):
+                for skin, valor in alertas_caida_guardadas.items():
+                    ts = _numero_finito(valor, 0, time.time() + 300)
+                    if skin in skins_a_vigilar and ts is not None:
+                        alertas_caida[skin] = ts
 
             try:
                 ciclo_numero = max(0, int(estado.get("ciclo_numero", 0)))
@@ -541,31 +605,48 @@ def cargar_estado():
                 "estado_app"
             )
 
-            if isinstance(
-                estado_app_guardado,
-                dict
-            ):
-                estado_app = estado_app_guardado
+            if isinstance(estado_app_guardado, dict):
+                # Mantener el esquema actual y solo recuperar contadores válidos.
+                for clave in ("errores", "errores_429", "errores_timeout", "errores_http", "errores_telegram", "errores_github"):
+                    try:
+                        estado_app[clave] = max(0, int(estado_app_guardado.get(clave, estado_app.get(clave, 0))))
+                    except (TypeError, ValueError, OverflowError):
+                        pass
+                # No restaurar 'activo' ni un heartbeat antiguo como prueba de vida.
+                estado_app["activo"] = True
+                estado_app["ultimo_progreso"] = None
 
             stats_diarias_guardadas = estado.get(
                 "stats_diarias"
             )
 
-            if isinstance(
-                stats_diarias_guardadas,
-                dict
-            ):
-                stats_diarias = stats_diarias_guardadas
+            if isinstance(stats_diarias_guardadas, dict):
+                for clave in stats_diarias:
+                    if clave in stats_diarias_guardadas:
+                        try:
+                            valor = stats_diarias_guardadas[clave]
+                            stats_diarias[clave] = max(0, int(valor)) if clave != "tiempo_consultas" else max(0.0, float(valor))
+                        except (TypeError, ValueError, OverflowError):
+                            continue
 
             historial_guardado = estado.get(
                 "historial_diario"
             )
 
-            if isinstance(
-                historial_guardado,
-                dict
-            ):
-                historial_diario = historial_guardado
+            if isinstance(historial_guardado, dict):
+                historial_diario = {}
+                for skin, dato in historial_guardado.items():
+                    if skin not in skins_a_vigilar or not isinstance(dato, dict):
+                        continue
+                    limpio = {}
+                    for clave in ("inicial", "actual", "minimo", "maximo"):
+                        val = _numero_finito(dato.get(clave), 0, 1000000) if dato.get(clave) is not None else None
+                        limpio[clave] = round(val, 2) if val is not None else None
+                    for clave in ("consultas_steam",):
+                        try: limpio[clave] = max(0, int(dato.get(clave, 0)))
+                        except (TypeError, ValueError, OverflowError): limpio[clave] = 0
+                    limpio["alcanzo_objetivo"] = bool(dato.get("alcanzo_objetivo", False))
+                    historial_diario[skin] = limpio
 
             fecha_stats_guardada = estado.get(
                 "fecha_stats"
@@ -709,56 +790,90 @@ def registrar_exito_steam():
 # CÁLCULOS DE VENTA
 # ==========================================================
 
+def _decimal_seguro(valor):
+    """Convierte números monetarios sin aceptar NaN/inf ni valores negativos."""
+    try:
+        d = Decimal(str(valor))
+        if not d.is_finite():
+            return None
+        return d
+    except Exception:
+        return None
+
+
+def _redondear_comision(precio, tasa):
+    # Steam redondea cada componente de la comisión hacia arriba a centavos.
+    return max(CENTAVO, (precio * tasa).quantize(CENTAVO, rounding=ROUND_CEILING))
+
+
+def calcular_neto_venta(precio_buy_order):
+    """Neto estimado en USD aplicando por separado 5% + 10% y redondeo a centavos."""
+    precio = _decimal_seguro(precio_buy_order)
+    if precio is None or precio <= 0:
+        return None
+    comision_steam = _redondear_comision(precio, COMISION_STEAM_BASE)
+    comision_juego = _redondear_comision(precio, COMISION_JUEGO)
+    neto = precio - comision_steam - comision_juego
+    return float(max(Decimal("0.00"), neto).quantize(CENTAVO, rounding=ROUND_HALF_UP))
+
+
+def _bruto_minimo_para_neto(neto_objetivo):
+    """Busca el menor precio a centavos cuyo neto estimado alcanza el objetivo."""
+    objetivo = _decimal_seguro(neto_objetivo)
+    if objetivo is None:
+        return None
+    if objetivo <= 0:
+        return 0.01
+    bruto = (objetivo / Decimal("0.85")).quantize(CENTAVO, rounding=ROUND_CEILING)
+    # Los redondeos de comisión pueden mover el umbral algunos centavos.
+    for _ in range(10000):
+        neto = _decimal_seguro(calcular_neto_venta(bruto))
+        if neto is not None and neto >= objetivo:
+            anterior = bruto - CENTAVO
+            if anterior > 0 and _decimal_seguro(calcular_neto_venta(anterior)) >= objetivo:
+                bruto = anterior
+                continue
+            return float(bruto.quantize(CENTAVO))
+        bruto += CENTAVO
+    raise ValueError("No se pudo calcular un precio bruto válido")
+
+
 def obtener_datos_venta(skin_name):
     datos = skins_a_vigilar.get(skin_name)
-
     if not datos:
         return None
 
-    pagado = datos["pagado"]
-    perdida_maxima = datos["perdida_maxima"]
+    pagado = _decimal_seguro(datos.get("pagado"))
+    perdida_maxima = _decimal_seguro(datos.get("perdida_maxima"))
+    if pagado is None or perdida_maxima is None or pagado <= 0 or perdida_maxima < 0:
+        return None
 
-    # Dinero neto que queremos recibir como mínimo
-    neto_minimo = pagado - perdida_maxima
-
-    # Buy Order bruto necesario para recibir ese neto
-    precio_objetivo = neto_minimo / NETO_STEAM
-
-    # Precio bruto necesario para quedar exactamente empatado
-    precio_break_even = pagado / NETO_STEAM
-
+    neto_minimo = max(Decimal("0.00"), pagado - perdida_maxima)
+    precio_objetivo = _bruto_minimo_para_neto(neto_minimo)
+    precio_break_even = _bruto_minimo_para_neto(pagado)
     return {
-        "pagado": pagado,
-        "perdida_maxima": perdida_maxima,
-        "neto_minimo": neto_minimo,
+        "pagado": float(pagado.quantize(CENTAVO)),
+        "perdida_maxima": float(perdida_maxima.quantize(CENTAVO)),
+        "neto_minimo": float(neto_minimo.quantize(CENTAVO)),
         "precio_objetivo": precio_objetivo,
         "precio_break_even": precio_break_even
     }
 
 
-def calcular_neto_venta(precio_buy_order):
-    if precio_buy_order is None:
-        return None
-
-    return precio_buy_order * NETO_STEAM
-
-
 def calcular_perdida(precio_buy_order, pagado):
     neto = calcular_neto_venta(precio_buy_order)
-
-    if neto is None:
+    pagado_d = _decimal_seguro(pagado)
+    if neto is None or pagado_d is None:
         return None
-
-    return pagado - neto
+    return round(float(pagado_d) - neto, 2)
 
 
 def calcular_ganancia(precio_buy_order, pagado):
     neto = calcular_neto_venta(precio_buy_order)
-
-    if neto is None:
+    pagado_d = _decimal_seguro(pagado)
+    if neto is None or pagado_d is None:
         return None
-
-    return neto - pagado
+    return round(neto - float(pagado_d), 2)
 
 def calcular_ttl(buy_price, precio_objetivo):
     if buy_price is None or precio_objetivo <= 0:
@@ -915,39 +1030,49 @@ def dashboard():
 
 
 def calcular_prioridad_oportunidad(current, target, timestamp, history, now=None):
-    """Score orientativo 0-100 con datos ya existentes; no realiza requests externos."""
+    """Indicador heurístico de seguimiento; no representa una probabilidad."""
     now = now or time.time()
-    if current is None or target is None or float(target or 0) <= 0:
-        return {"score": 0, "label": "Sin datos"}
+    current_n = _numero_finito(current, 0.01, 1000000)
+    target_n = _numero_finito(target, 0.01, 1000000)
+    if current_n is None or target_n is None:
+        return {"score": 0, "label": "Sin datos", "distance_pct": None, "trend_pct": None, "age_seconds": None}
 
-    # Proximidad al objetivo: el precio actual se compara contra el objetivo configurado.
-    gap = (float(target) - float(current)) / float(target)
+    gap = (target_n - current_n) / target_n * 100
+    distance_pct = round(max(0.0, gap), 2)
     if gap <= 0:
         proximity = 50
+        label = "Objetivo alcanzado"
+    elif gap <= 2:
+        proximity, label = 45, "Muy cerca"
+    elif gap <= 5:
+        proximity, label = 35, "Cerca"
+    elif gap <= 12:
+        proximity, label = 20, "En seguimiento"
     else:
-        proximity = max(0, 50 * (1 - min(gap, 0.25) / 0.25))
+        proximity, label = 5, "Lejos del objetivo"
 
-    # Tendencia basada exclusivamente en puntos ya registrados (sin consultas adicionales).
-    trend = 0
     valid = []
-    for point in (history or [])[-4:]:
-        try:
-            p = float(point.get("precio"))
-            ts = float(point.get("timestamp"))
-            if p > 0 and now - ts <= 48 * 3600:
-                valid.append((ts, p))
-        except (AttributeError, TypeError, ValueError):
-            pass
+    for point in (history if isinstance(history, list) else [])[-20:]:
+        if not isinstance(point, dict):
+            continue
+        p = _numero_finito(point.get("precio"), 0.01, 1000000)
+        ts = _numero_finito(point.get("timestamp"), now - 48 * 3600, now + 60)
+        if p is not None and ts is not None:
+            valid.append((ts, p))
+    valid.sort(key=lambda x: x[0])
+    trend_pct = None
+    trend_points = 0
+    trend_bonus = 0
     if len(valid) >= 2 and valid[0][1] > 0:
-        change_pct = (valid[-1][1] - valid[0][1]) / valid[0][1] * 100
-        # Una caída reciente sube prioridad para vigilar; una subida la reduce levemente.
-        trend = max(-10, min(15, -change_pct * 2))
+        trend_pct = round((valid[-1][1] - valid[0][1]) / valid[0][1] * 100, 2)
+        trend_points = len(valid)
+        trend_bonus = max(-10, min(10, -trend_pct))
 
-    age = max(0, now - float(timestamp)) if timestamp else None
-    freshness = 20 if age is not None and age <= 180 else 12 if age is not None and age <= 600 else 4 if age is not None and age <= 1800 else 0
-    score = int(round(max(0, min(100, proximity + 15 + trend + freshness))))
-    label = "Alta" if score >= 75 else "Media" if score >= 45 else "Baja"
-    return {"score": score, "label": label}
+    ts = _numero_finito(timestamp, 0, now + 60)
+    age = max(0, int(now - ts)) if ts is not None else None
+    freshness = 10 if age is not None and age <= 180 else 5 if age is not None and age <= 600 else 0
+    score = int(round(max(0, min(100, proximity + 20 + trend_bonus + freshness))))
+    return {"score": score, "label": label, "distance_pct": distance_pct, "trend_pct": trend_pct, "age_seconds": age, "trend_points": trend_points}
 
 
 @app.route("/api/dashboard")
@@ -963,18 +1088,16 @@ def api_dashboard():
             cache = copy.deepcopy(price_cache.get(skin_name, {}))
             daily = copy.deepcopy(historial_diario.get(skin_name, {}))
             hist = copy.deepcopy(historial_precios.get(skin_name, []))
-            current = cache.get("buy_price")
-            try:
-                current = float(current) if current is not None else None
-            except (TypeError, ValueError):
-                current = None
+            current = _numero_finito(cache.get("buy_price"), 0.01, 1000000)
             net = calcular_neto_venta(current) if current is not None else None
             pnl = net - float(config["pagado"]) if net is not None else None
             target = sale.get("precio_objetivo")
             timestamp = cache.get("timestamp") or cache.get("updated_at")
+            timestamp = _numero_finito(timestamp, 0, now + 86400 * 30)
             if timestamp is None and cache.get("next_refresh") is not None:
                 # El TTL permite mostrar si está vencida, pero no inventar hora exacta.
-                timestamp = cache.get("next_refresh") - CACHE_MIN_TTL
+                next_refresh_valid = _numero_finito(cache.get("next_refresh"), 0, now + 86400 * 30)
+                timestamp = next_refresh_valid - CACHE_MIN_TTL if next_refresh_valid is not None else None
             day_min = daily.get("minimo")
             day_max = daily.get("maximo")
             daily_change = None
@@ -985,11 +1108,15 @@ def api_dashboard():
             prioridad = calcular_prioridad_oportunidad(
                 current, target, timestamp, hist, now
             )
-            age_seconds = max(0, int(now - float(timestamp))) if timestamp else None
+            age_seconds = max(0, int(now - timestamp)) if timestamp is not None else None
             skins.append({
                 "skin": skin_name,
                 "opportunity_score": prioridad["score"],
                 "opportunity_label": prioridad["label"],
+                "opportunity_note": "Indicador heurístico, no es probabilidad",
+                "distance_to_target_pct": prioridad.get("distance_pct"),
+                "trend_pct": prioridad.get("trend_pct"),
+                "trend_points": prioridad.get("trend_points", 0),
                 "age_seconds": age_seconds,
                 "paid": float(config["pagado"]),
                 "loss_limit": float(config["perdida_maxima"]),
@@ -1024,18 +1151,41 @@ def api_dashboard():
         cycle = ciclo_numero
         reviewed = skins_revisadas_total
         last_scan = ultimo_escaneo or state.get("ultimo_escaneo")
+        progress_raw = state.get("ultimo_progreso")
+
+    # Watchdog de solo lectura: activo no significa necesariamente que trabaje.
+    progress_age = None
+    if progress_raw:
+        try:
+            progress_dt = datetime.fromisoformat(progress_raw)
+            if progress_dt.tzinfo is None:
+                progress_dt = progress_dt.replace(tzinfo=ZONA_ARG)
+            progress_age = max(0, int((datetime.now(ZONA_ARG) - progress_dt).total_seconds()))
+        except (TypeError, ValueError, OverflowError):
+            progress_age = None
+    stalled = bool(state.get("activo", False) and progress_age is not None and progress_age > 600)
+    if state.get("activo", False) and progress_age is None:
+        if last_scan:
+            try:
+                scan_dt = datetime.fromisoformat(last_scan)
+                if scan_dt.tzinfo is None: scan_dt = scan_dt.replace(tzinfo=ZONA_ARG)
+                stalled = (datetime.now(ZONA_ARG) - scan_dt).total_seconds() > 900
+            except (TypeError, ValueError, OverflowError):
+                stalled = time.time() - APP_START_TIME > 600
+        else:
+            stalled = time.time() - APP_START_TIME > 600
 
     history = {}
     for skin_name, points in history_snapshot.items():
         valid = []
         for point in points if isinstance(points, list) else []:
-            try:
-                ts = float(point.get("timestamp"))
-                price = float(point.get("precio"))
-                if price > 0:
-                    valid.append({"timestamp": ts, "price": price})
-            except (AttributeError, TypeError, ValueError):
+            if not isinstance(point, dict):
                 continue
+            ts = _numero_finito(point.get("timestamp"), now - 48 * 3600, now + 300)
+            price = _numero_finito(point.get("precio"), 0.01, 1000000)
+            if ts is not None and price is not None:
+                valid.append({"timestamp": ts, "price": round(price, 2)})
+        valid.sort(key=lambda x: x["timestamp"])
         history[skin_name] = valid[-250:]
 
     alert_items = []
@@ -1067,6 +1217,7 @@ def api_dashboard():
         "bot_version": "dashboard-2",
         "estado_app": state,
         "ultimo_escaneo": last_scan,
+        "watchdog": {"stalled": stalled, "progress_age_seconds": progress_age, "threshold_seconds": 600},
         "ciclo_numero": cycle,
         "skins_revisadas_total": reviewed,
         "stats": stats_snapshot,
@@ -1305,19 +1456,27 @@ def buscar_precio(market_hash_name, session):
 
     if cache_data:
 
-        next_refresh = cache_data.get("next_refresh", 0)
+        next_refresh = _numero_finito(cache_data.get("next_refresh"), 0, ahora + 86400 * 30) or 0
+        cache_price_valid = _numero_finito(cache_data.get("buy_price"), 0.01, 1000000)
+        if cache_price_valid is None:
+            with lock:
+                price_cache.pop(market_hash_name, None)
+            cache_data = None
 
-        # Cache todavía vigente
-        if ahora < next_refresh:
+        # Cache todavía vigente y validada
+        if cache_data and ahora < next_refresh:
 
             with lock:
                 stats["cache_hits"] += 1
                 stats_diarias["cache_hits"] += 1
 
-            buy_price = cache_data.get("buy_price")
-
-            return {
-                "buy_price": buy_price,
+            buy_price = _numero_finito(cache_data.get("buy_price"), 0.01, 1000000)
+            if buy_price is None:
+                with lock:
+                    price_cache.pop(market_hash_name, None)
+            else:
+                return {
+                "buy_price": round(buy_price, 2),
                 "name": cache_data.get(
                     "name",
                     market_hash_name
@@ -1497,7 +1656,7 @@ def buscar_precio(market_hash_name, session):
         # STEAM SUCCESS FALSE
         # =========================
 
-        if not data.get("success"):
+        if not isinstance(data, dict) or data.get("success") is not True:
 
             print(
                 f"[HISTOGRAM] "
@@ -1529,69 +1688,26 @@ def buscar_precio(market_hash_name, session):
 
 
         # =========================
-        # BUY ORDER
+        # BUY ORDER: VALIDACIÓN ESTRICTA
         # =========================
-
-        buy_price_raw = data.get(
-            "buy_order_price"
-        )
-
+        buy_price_raw = data.get("buy_order_price")
         buy_price = None
+        if isinstance(buy_price_raw, str):
+            # Steam se consulta en inglés/USD. Aceptar solo formatos numéricos
+            # conocidos; no borrar arbitrariamente letras/separadores inválidos.
+            texto = buy_price_raw.strip().replace(",", "")
+            if re.fullmatch(r"(?:US\$|\$)?\s*\d+(?:\.\d{1,2})?", texto):
+                buy_price = _numero_finito(re.sub(r"^(?:US\$|\$)\s*", "", texto), 0.01, 1000000)
+        elif isinstance(buy_price_raw, (int, float, Decimal)) and not isinstance(buy_price_raw, bool):
+            buy_price = _numero_finito(buy_price_raw, 0.01, 1000000)
 
-        if buy_price_raw:
-
-            try:
-
-                if isinstance(
-                    buy_price_raw,
-                    str
-                ):
-
-                    buy_clean = re.sub(
-                        r"[^0-9.]",
-                        "",
-                        buy_price_raw
-                    )
-
-                    buy_price = float(
-                        buy_clean
-                    )
-
-                else:
-
-                    buy_price = float(
-                        buy_price_raw
-                    )
-
-            except (
-                ValueError,
-                TypeError
-            ):
-
-                print(
-                    f"[ERROR] "
-                    f"Buy inválido: "
-                    f"{buy_price_raw}"
-                )
-
-        # =========================
-        # BUY INVÁLIDO
-        # =========================
-
-        if buy_price is None or buy_price <= 0:
-
-            print(
-                f"[HISTOGRAM] "
-                f"No se encontró BUY válido para "
-                f"{market_hash_name}"
-            )
-
-            return {
-                "buy_price": None,
-                "name": market_hash_name,
-                "from_cache": False,
-                "error": "no_buy_price"
-            }
+        if buy_price is None:
+            print(f"[VALIDACIÓN] Buy Order inválida o fuera de rango: {buy_price_raw!r} | {market_hash_name}")
+            with lock:
+                stats["requests_fallidas"] += 1
+                stats_diarias["requests_fallidas"] += 1
+            return {"buy_price": None, "name": market_hash_name, "from_cache": False, "error": "invalid_buy_price"}
+        buy_price = round(buy_price, 2)
 
         # =========================
         # CALCULAR TTL
@@ -3259,6 +3375,9 @@ def worker(grupo_skins, worker_id):
 
         for skin_name, datos_skin in grupo_ordenado:
 
+            with lock:
+                estado_app["ultimo_progreso"] = datetime.now(ZONA_ARG).isoformat()
+
             datos_venta = obtener_datos_venta(skin_name)
 
             if not datos_venta:
@@ -3565,6 +3684,7 @@ def worker(grupo_skins, worker_id):
 
         with lock:
             estado_app["ultimo_escaneo"] = datetime.now(ZONA_ARG).isoformat()
+            estado_app["ultimo_progreso"] = estado_app["ultimo_escaneo"]
             ciclo_numero += 1
 
         with lock:
@@ -3653,7 +3773,10 @@ def worker(grupo_skins, worker_id):
         # ==========================================
 
         limpiar_cache()
-        guardar_estado_si_corresponde()
+        # Guardado de seguridad al cierre de cada ciclo, además del guardado
+        # periódico. Reduce la ventana de pérdida ante reinicios de Render.
+        if not guardar_estado():
+            guardar_estado_si_corresponde()
         
         # ==========================================
         # RESETEAR ESTADÍSTICAS DEL CICLO
