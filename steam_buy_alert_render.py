@@ -852,6 +852,407 @@ def get_headers():
 # Crear app Flask para UptimeRobot
 app = Flask(__name__)
 
+
+# ==========================================================
+# MÓDULO INDEPENDIENTE: IMPRESORA 3D
+# Persistencia separada de buy_bot_state.json.
+# En Render utiliza un segundo archivo en el mismo repositorio GitHub,
+# sin mezclar ni sobrescribir el estado del bot de Steam.
+# ==========================================================
+
+PRINTER_STATE_FILE = os.environ.get(
+    "PRINTER_STATE_FILE", "impresora_3d_state.json"
+)
+PRINTER_LOCK = threading.RLock()
+PRINTER_GITHUB_LOCK = threading.Lock()
+
+PRINTER_DEFAULTS = {
+    "printer_name": "Bambu Lab A1 Combo",
+    "multicolor_system": "AMS Lite",
+    "default_material": "Bambu PLA Basic",
+    "available_spools": 4,
+    "electricity_watt": 95.0,
+    "electricity_price_kwh": 417.10,
+    "energy_invoice": {
+        "issue_date": "30/09/2026",
+        "period": "Agosto/septiembre de 2026",
+        "consumption_kwh": 471,
+        "energy_amount": 196454.92,
+        "fixed_charge": 8382.27,
+        "municipal_airspace": 4870.78,
+        "public_lighting": 9999.80,
+        "burial_subscription": 16200.00,
+        "invoice_total": 227987.12
+    },
+    "filament_price_kg": 25000.0,
+    "printer_replacement_value": 150000.0,
+    "printer_lifetime_hours": 4320.0,
+    "waste_percent": 5.0,
+    "sale_multiplier": 5.0,
+    "sale_commission_percent": 13.79
+}
+
+printer_state = {
+    "config": copy.deepcopy(PRINTER_DEFAULTS),
+    "jobs": []
+}
+
+
+def _printer_github_settings():
+    return (
+        os.environ.get("GITHUB_TOKEN"),
+        os.environ.get("GITHUB_REPO")
+    )
+
+
+def _printer_github_url(repo):
+    return (
+        f"https://api.github.com/repos/{repo}/contents/"
+        f"{PRINTER_STATE_FILE}"
+    )
+
+
+def _printer_load_state():
+    """Carga un archivo GitHub independiente; local JSON como fallback de desarrollo."""
+    token, repo = _printer_github_settings()
+    if token and repo:
+        try:
+            response = requests.get(
+                _printer_github_url(repo),
+                headers={
+                    "Authorization": f"Bearer {token}",
+                    "Accept": "application/vnd.github+json"
+                },
+                timeout=15
+            )
+            if response.status_code == 404:
+                print("[IMPRESORA] Aún no existe el estado en GitHub; se inicializará.")
+                _printer_save_state()
+                return
+            response.raise_for_status()
+            import base64
+            payload = response.json()
+            raw = base64.b64decode(payload["content"]).decode("utf-8")
+            loaded = json.loads(raw)
+            if isinstance(loaded, dict):
+                with PRINTER_LOCK:
+                    cfg = loaded.get("config")
+                    jobs = loaded.get("jobs")
+                    if isinstance(cfg, dict):
+                        merged = copy.deepcopy(PRINTER_DEFAULTS)
+                        merged.update(cfg)
+                        printer_state["config"] = merged
+                    if isinstance(jobs, list):
+                        printer_state["jobs"] = jobs
+            print(
+                f"[IMPRESORA] Estado recuperado desde GitHub | "
+                f"Trabajos: {len(printer_state['jobs'])}"
+            )
+            return
+        except Exception as exc:
+            print(
+                f"[IMPRESORA ERROR] No se pudo cargar GitHub: "
+                f"{type(exc).__name__}: {exc}"
+            )
+            # No se reemplaza un estado remoto con uno vacío ante un error.
+            return
+
+    local_path = Path(__file__).with_name("impresora_3d_local.json")
+    if local_path.exists():
+        try:
+            loaded = json.loads(local_path.read_text(encoding="utf-8"))
+            with PRINTER_LOCK:
+                if isinstance(loaded.get("config"), dict):
+                    merged = copy.deepcopy(PRINTER_DEFAULTS)
+                    merged.update(loaded["config"])
+                    printer_state["config"] = merged
+                if isinstance(loaded.get("jobs"), list):
+                    printer_state["jobs"] = loaded["jobs"]
+            print("[IMPRESORA] Estado local recuperado.")
+        except Exception as exc:
+            print(f"[IMPRESORA ERROR] Estado local inválido: {exc}")
+    else:
+        print(
+            "[IMPRESORA WARN] GITHUB_TOKEN/GITHUB_REPO no configurados. "
+            "Se usará JSON local (no persistente en despliegues efímeros de Render)."
+        )
+
+
+def _printer_save_state():
+    """Guarda snapshot en impresora_3d_state.json, separado del archivo de Steam."""
+    PRINTER_GITHUB_LOCK.acquire()
+    try:
+        with PRINTER_LOCK:
+            snapshot = copy.deepcopy(printer_state)
+        content = json.dumps(snapshot, ensure_ascii=False, indent=2)
+        token, repo = _printer_github_settings()
+
+        if token and repo:
+            import base64
+            url = _printer_github_url(repo)
+            headers = {
+                "Authorization": f"Bearer {token}",
+                "Accept": "application/vnd.github+json"
+            }
+            current = requests.get(url, headers=headers, timeout=15)
+            if current.status_code == 404:
+                sha = None
+            else:
+                current.raise_for_status()
+                sha = current.json().get("sha")
+            body = {
+                "message": "Actualizar datos independientes de Impresora 3D",
+                "content": base64.b64encode(
+                    content.encode("utf-8")
+                ).decode("utf-8")
+            }
+            if sha:
+                body["sha"] = sha
+            saved = requests.put(
+                url, headers=headers, json=body, timeout=15
+            )
+            saved.raise_for_status()
+            print("[IMPRESORA] Estado guardado en GitHub.")
+            return True
+
+        local_path = Path(__file__).with_name("impresora_3d_local.json")
+        temp_path = local_path.with_suffix(".json.tmp")
+        temp_path.write_text(content, encoding="utf-8")
+        temp_path.replace(local_path)
+        return True
+    except Exception as exc:
+        print(
+            f"[IMPRESORA ERROR] No se pudo guardar: "
+            f"{type(exc).__name__}: {exc}"
+        )
+        return False
+    finally:
+        PRINTER_GITHUB_LOCK.release()
+
+
+def _printer_number(value, field, minimum=0, maximum=100000000):
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"El campo '{field}' debe ser numérico.")
+    if not (minimum <= number <= maximum):
+        raise ValueError(f"El campo '{field}' está fuera del rango permitido.")
+    return number
+
+
+def _printer_calculate(data, config):
+    grams = _printer_number(data.get("grams"), "gramos", 0.01, 100000)
+    hours = _printer_number(data.get("hours", 0), "horas", 0, 100000)
+    minutes = _printer_number(data.get("minutes", 0), "minutos", 0, 59.99)
+    extra = _printer_number(data.get("extra_cost", 0), "gastos adicionales", 0)
+    roll_price = _printer_number(
+        data.get("roll_price", config["filament_price_kg"]),
+        "precio del rollo", 0, 100000000
+    )
+    watt = _printer_number(config["electricity_watt"], "consumo eléctrico", 0, 100000)
+    energy_price = _printer_number(
+        config["electricity_price_kwh"], "precio kWh", 0, 100000000
+    )
+    lifetime = _printer_number(
+        config["printer_lifetime_hours"], "vida útil", 0.01, 10000000
+    )
+    replacement = _printer_number(
+        config["printer_replacement_value"], "valor de reposición", 0, 1000000000
+    )
+    waste = _printer_number(config["waste_percent"], "desperdicio", 0, 100)
+    multiplier = _printer_number(config["sale_multiplier"], "multiplicador", 0, 1000)
+    commission = _printer_number(
+        config["sale_commission_percent"], "comisión", 0, 99.99
+    )
+
+    total_hours = hours + minutes / 60.0
+    material_cost = grams / 1000.0 * roll_price
+    electricity_cost = (watt / 1000.0) * total_hours * energy_price
+    wear_cost = (replacement / lifetime) * total_hours
+    waste_cost = (material_cost + electricity_cost + wear_cost) * waste / 100.0
+    manufacturing_cost = (
+        material_cost + electricity_cost + wear_cost + waste_cost + extra
+    )
+    suggested_price = (
+        manufacturing_cost * multiplier / (1.0 - commission / 100.0)
+        if manufacturing_cost > 0 else 0.0
+    )
+    estimated_profit = suggested_price * (1.0 - commission / 100.0) - manufacturing_cost
+
+    return {
+        "material_cost": round(material_cost, 2),
+        "electricity_cost": round(electricity_cost, 2),
+        "wear_cost": round(wear_cost, 2),
+        "waste_cost": round(waste_cost, 2),
+        "extra_cost": round(extra, 2),
+        "total_cost": round(manufacturing_cost, 2),
+        "suggested_price": round(suggested_price, 2),
+        "estimated_profit": round(estimated_profit, 2),
+        "total_hours": round(total_hours, 4),
+        "effective_watt": watt,
+        "energy_price_kwh": energy_price
+    }
+
+
+@app.route("/api/impresora", methods=["GET"])
+def api_impresora_get():
+    if not _dashboard_auth_ok():
+        return _dashboard_unauthorized()
+    with PRINTER_LOCK:
+        return jsonify(copy.deepcopy(printer_state))
+
+
+@app.route("/api/impresora/config", methods=["POST"])
+def api_impresora_config():
+    if not _dashboard_auth_ok():
+        return _dashboard_unauthorized()
+    data = request.get_json(silent=True) or {}
+    allowed = set(PRINTER_DEFAULTS.keys())
+    try:
+        updated = {}
+        for key in allowed:
+            if key in data:
+                updated[key] = data[key]
+        numeric_limits = {
+            "available_spools": (0, 1000),
+            "electricity_watt": (0, 100000),
+            "electricity_price_kwh": (0, 100000000),
+            "filament_price_kg": (0, 100000000),
+            "printer_replacement_value": (0, 1000000000),
+            "printer_lifetime_hours": (0.01, 10000000),
+            "waste_percent": (0, 100),
+            "sale_multiplier": (0, 1000),
+            "sale_commission_percent": (0, 99.99)
+        }
+        for key, (low, high) in numeric_limits.items():
+            if key in updated:
+                updated[key] = _printer_number(updated[key], key, low, high)
+        if "energy_invoice" in updated:
+            if not isinstance(updated["energy_invoice"], dict):
+                raise ValueError("Los datos de la factura no son válidos.")
+            invoice = copy.deepcopy(PRINTER_DEFAULTS["energy_invoice"])
+            invoice.update(updated["energy_invoice"])
+            updated["energy_invoice"] = invoice
+        with PRINTER_LOCK:
+            previous_config = copy.deepcopy(printer_state["config"])
+            printer_state["config"].update(updated)
+        if not _printer_save_state():
+            with PRINTER_LOCK:
+                printer_state["config"] = previous_config
+            return jsonify({"error": "No se pudo persistir la configuración."}), 503
+        return jsonify({"ok": True, "config": printer_state["config"]})
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
+@app.route("/api/impresora/jobs", methods=["POST"])
+def api_impresora_add_job():
+    if not _dashboard_auth_ok():
+        return _dashboard_unauthorized()
+    data = request.get_json(silent=True) or {}
+    name = str(data.get("name", "")).strip()
+    material = str(data.get("material", "")).strip()
+    if not name or not material:
+        return jsonify({"error": "Ingresá el nombre de la pieza y el material."}), 400
+    with PRINTER_LOCK:
+        config = copy.deepcopy(printer_state["config"])
+    try:
+        costs = _printer_calculate(data, config)
+        sale_price_raw = data.get("sale_price")
+        sale_price = None
+        profit = None
+        if sale_price_raw not in (None, ""):
+            sale_price = _printer_number(sale_price_raw, "precio de venta", 0)
+            profit = round(
+                sale_price * (1 - float(config["sale_commission_percent"]) / 100)
+                - costs["total_cost"], 2
+            )
+        job = {
+            "id": str(__import__("uuid").uuid4()),
+            "name": name,
+            "date": str(data.get("date") or datetime.now(ZONA_ARG).date().isoformat()),
+            "material": material,
+            "brand": str(data.get("brand", "")).strip(),
+            "grams": float(data["grams"]),
+            "hours": float(data.get("hours", 0)),
+            "minutes": float(data.get("minutes", 0)),
+            "roll_price": float(data.get("roll_price", config["filament_price_kg"])),
+            "extra_cost": float(data.get("extra_cost", 0)),
+            "sale_price": sale_price,
+            "profit": profit,
+            **costs
+        }
+        with PRINTER_LOCK:
+            printer_state["jobs"].append(job)
+        if not _printer_save_state():
+            with PRINTER_LOCK:
+                printer_state["jobs"] = [
+                    x for x in printer_state["jobs"] if x.get("id") != job["id"]
+                ]
+            return jsonify({"error": "No se pudo guardar el trabajo. Revisá GitHub/Render."}), 503
+        return jsonify({"ok": True, "job": job})
+    except (ValueError, KeyError, TypeError) as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
+@app.route("/api/impresora/jobs/<job_id>", methods=["PUT", "DELETE"])
+def api_impresora_edit_job(job_id):
+    if not _dashboard_auth_ok():
+        return _dashboard_unauthorized()
+    with PRINTER_LOCK:
+        index = next(
+            (i for i, item in enumerate(printer_state["jobs"]) if item.get("id") == job_id),
+            None
+        )
+        if index is None:
+            return jsonify({"error": "No se encontró el trabajo."}), 404
+        previous = copy.deepcopy(printer_state["jobs"][index])
+        config = copy.deepcopy(printer_state["config"])
+    if request.method == "DELETE":
+        with PRINTER_LOCK:
+            del printer_state["jobs"][index]
+        if not _printer_save_state():
+            with PRINTER_LOCK:
+                printer_state["jobs"].insert(index, previous)
+            return jsonify({"error": "No se pudo guardar la eliminación."}), 503
+        return jsonify({"ok": True})
+    data = request.get_json(silent=True) or {}
+    merged = {**previous, **data}
+    if not str(merged.get("name", "")).strip() or not str(merged.get("material", "")).strip():
+        return jsonify({"error": "Nombre y material son obligatorios."}), 400
+    try:
+        costs = _printer_calculate(merged, config)
+        sale_price = None
+        profit = None
+        if merged.get("sale_price") not in (None, ""):
+            sale_price = _printer_number(merged["sale_price"], "precio de venta", 0)
+            profit = round(
+                sale_price * (1 - float(config["sale_commission_percent"]) / 100)
+                - costs["total_cost"], 2
+            )
+        updated = {
+            **merged,
+            "name": str(merged["name"]).strip(),
+            "material": str(merged["material"]).strip(),
+            "grams": float(merged["grams"]),
+            "hours": float(merged.get("hours", 0)),
+            "minutes": float(merged.get("minutes", 0)),
+            "sale_price": sale_price,
+            "profit": profit,
+            **costs
+        }
+        with PRINTER_LOCK:
+            printer_state["jobs"][index] = updated
+        if not _printer_save_state():
+            with PRINTER_LOCK:
+                printer_state["jobs"][index] = previous
+            return jsonify({"error": "No se pudo guardar la edición."}), 503
+        return jsonify({"ok": True, "job": updated})
+    except (ValueError, KeyError, TypeError) as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
+
 @app.route("/")
 def home():
     """Endpoint para UptimeRobot"""
@@ -3692,6 +4093,7 @@ def iniciar_servidor():
 if __name__ == "__main__":
 
     cargar_estado()
+    _printer_load_state()
 
     # ==========================================
     # ESCUCHADOR DE COMANDOS DE TELEGRAM
