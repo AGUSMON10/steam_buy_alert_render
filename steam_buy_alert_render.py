@@ -97,46 +97,46 @@ skins_a_vigilar = {
 
     "★ Paracord Knife | Crimson Web (Minimal Wear)": {
         "pagado": 168.00,
-        "perdida_maxima": 10.00
+        "perdida_maxima": 20.00
     },
 
     "★ StatTrak™ Paracord Knife | Blue Steel (Minimal Wear)": {
         "pagado": 147.00,
-        "perdida_maxima": 7.00
+        "perdida_maxima": 10.00
     },
 
     "★ StatTrak™ Kukri Knife | Blue Steel (Minimal Wear)": {
         "pagado": 151.00,
-        "perdida_maxima": 10.00
+        "perdida_maxima": 20.00
     },
 
     "★ Paracord Knife | Stained (Factory New)": {
         "pagado": 117.00,
-        "perdida_maxima": 5.00
+        "perdida_maxima": 8.00
     },
 
     "★ StatTrak™ Falchion Knife | Black Laminate (Factory New)": {
         "pagado": 154.00,
-        "perdida_maxima": 5.00
+        "perdida_maxima": 8.00
     },
 
-    "★ StatTrak™ Falchion Knife | Lore (Minimal Wear)": {
-        "pagado": 152.00,
-        "perdida_maxima": 5.00
+    "★ Nomad Knife | Blue Steel (Field-Tested)": {
+        "pagado": 145.00,
+        "perdida_maxima": 0.00
     },
 
     "★ Paracord Knife | Blue Steel (Factory New)": {
         "pagado": 185.00,
-        "perdida_maxima": 5.00
+        "perdida_maxima": 8.00
     },
 
     "M4A4 | Asiimov (Well-Worn)": {
         "pagado": 160.00,
-        "perdida_maxima": 5.00
+        "perdida_maxima": 10.00
     },
 
     "★ StatTrak™ Bowie Knife | Damascus Steel (Minimal Wear)": {
-        "pagado": 100.00,
+        "pagado": 99.00,
         "perdida_maxima": 0.00
     },
 
@@ -157,7 +157,7 @@ ITEM_NAME_IDS = {
     "★ StatTrak™ Kukri Knife | Blue Steel (Minimal Wear)": 176414344,
     "★ Paracord Knife | Stained (Factory New)": 176100379,
     "★ StatTrak™ Falchion Knife | Black Laminate (Factory New)": 176283223,
-    "★ StatTrak™ Falchion Knife | Lore (Minimal Wear)": 176263373,
+    "★ Nomad Knife | Blue Steel (Field-Tested)": 176097750,
     "★ Paracord Knife | Blue Steel (Factory New)": 176099222,
     "M4A4 | Asiimov (Well-Worn)": 3455082,
     "★ StatTrak™ Bowie Knife | Damascus Steel (Minimal Wear)": 175880602,
