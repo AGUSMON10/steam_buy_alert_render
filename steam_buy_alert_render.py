@@ -105,10 +105,6 @@ skins_a_vigilar = {
         "perdida_maxima": 10.00
     },
 
-    "★ StatTrak™ Kukri Knife | Blue Steel (Minimal Wear)": {
-        "pagado": 151.00,
-        "perdida_maxima": 20.00
-    },
 
     "★ Paracord Knife | Stained (Factory New)": {
         "pagado": 117.00,
@@ -154,7 +150,6 @@ NETO_STEAM = 1 - COMISION_STEAM
 ITEM_NAME_IDS = {
     "★ Paracord Knife | Crimson Web (Minimal Wear)": 176097544,
     "★ StatTrak™ Paracord Knife | Blue Steel (Minimal Wear)": 176097689,
-    "★ StatTrak™ Kukri Knife | Blue Steel (Minimal Wear)": 176414344,
     "★ Paracord Knife | Stained (Factory New)": 176100379,
     "★ StatTrak™ Falchion Knife | Black Laminate (Factory New)": 176283223,
     "★ Nomad Knife | Blue Steel (Field-Tested)": 176097750,
