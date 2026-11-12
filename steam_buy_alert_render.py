@@ -131,8 +131,8 @@ skins_a_vigilar = {
         "perdida_maxima": 10.00
     },
 
-    "★ StatTrak™ Bowie Knife | Damascus Steel (Minimal Wear)": {
-        "pagado": 99.00,
+    "★ Nomad Knife | Ultraviolet (Minimal Wear)": {
+        "pagado": 148.00,
         "perdida_maxima": 0.00
     },
 
@@ -155,7 +155,7 @@ ITEM_NAME_IDS = {
     "★ Nomad Knife | Blue Steel (Field-Tested)": 176097750,
     "★ Paracord Knife | Blue Steel (Factory New)": 176099222,
     "M4A4 | Asiimov (Well-Worn)": 3455082,
-    "★ StatTrak™ Bowie Knife | Damascus Steel (Minimal Wear)": 175880602,
+    "★ Nomad Knife | Ultraviolet (Minimal Wear)": 176506620,
 }
 
 notificados = {}
