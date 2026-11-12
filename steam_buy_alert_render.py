@@ -116,11 +116,6 @@ skins_a_vigilar = {
         "perdida_maxima": 8.00
     },
 
-    "★ Nomad Knife | Blue Steel (Field-Tested)": {
-        "pagado": 145.00,
-        "perdida_maxima": 0.00
-    },
-
     "★ Paracord Knife | Blue Steel (Factory New)": {
         "pagado": 185.00,
         "perdida_maxima": 8.00
@@ -152,7 +147,6 @@ ITEM_NAME_IDS = {
     "★ StatTrak™ Paracord Knife | Blue Steel (Minimal Wear)": 176097689,
     "★ Paracord Knife | Stained (Factory New)": 176100379,
     "★ StatTrak™ Falchion Knife | Black Laminate (Factory New)": 176283223,
-    "★ Nomad Knife | Blue Steel (Field-Tested)": 176097750,
     "★ Paracord Knife | Blue Steel (Factory New)": 176099222,
     "M4A4 | Asiimov (Well-Worn)": 3455082,
     "★ Nomad Knife | Ultraviolet (Minimal Wear)": 176506620,
