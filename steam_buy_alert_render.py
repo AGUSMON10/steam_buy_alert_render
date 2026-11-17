@@ -12,6 +12,7 @@ import os
 import threading
 import re
 import json
+import traceback
 from pathlib import Path
 from flask import Flask, jsonify, request, Response, render_template_string
 from datetime import datetime
@@ -3563,7 +3564,7 @@ def dividir_skins_en_grupos():
 
     return grupos
 
-def worker(grupo_skins, worker_id):
+def _worker_ejecucion(grupo_skins, worker_id):
     print(f"[DEBUG] Worker {worker_id} arrancó")
 
     global skins_revisadas_total
@@ -4066,6 +4067,45 @@ def worker(grupo_skins, worker_id):
         )
 
         time.sleep(pausa)
+def worker(grupo_skins, worker_id):
+    """Supervisa el worker y lo recupera si una excepción inesperada lo detiene.
+
+    La lógica original de escaneo permanece dentro de _worker_ejecucion().
+    Este supervisor evita que un error aislado mate definitivamente el hilo.
+    """
+    while estado_app["activo"]:
+        try:
+            _worker_ejecucion(grupo_skins, worker_id)
+            # La función original solo debería terminar cuando el bot se apaga.
+            # Si termina mientras sigue activo, se registra y se vuelve a iniciar.
+            if estado_app["activo"]:
+                print(
+                    f"[WORKER {worker_id}] La rutina terminó inesperadamente. "
+                    "Se reiniciará en 15 segundos."
+                )
+                time.sleep(15)
+        except Exception as e:
+            with lock:
+                estado_app["errores"] = estado_app.get("errores", 0) + 1
+
+            print(
+                f"[WORKER {worker_id}] ERROR NO CONTROLADO: "
+                f"{type(e).__name__}: {e}"
+            )
+            print(
+                f"[WORKER {worker_id}] Detalle técnico:\n"
+                f"{traceback.format_exc()}"
+            )
+
+            if estado_app["activo"]:
+                espera_reinicio = 15
+                print(
+                    f"[WORKER {worker_id}] Se recuperará automáticamente "
+                    f"en {espera_reinicio} segundos."
+                )
+                time.sleep(espera_reinicio)
+
+
 # 🔁 Ejecutar el servidor Flask en hilo separado
 def iniciar_servidor():
     # Render define PORT; 8080 queda como fallback para ejecución local.
@@ -4073,6 +4113,9 @@ def iniciar_servidor():
     app.run(host="0.0.0.0", port=puerto, threaded=True, use_reloader=False)
 
 if __name__ == "__main__":
+
+    print("[STARTUP] Iniciando bot con el modo Python directo.")
+    print("[STARTUP] Dashboard Flask y tareas en segundo plano se iniciarán desde este proceso.")
 
     cargar_estado()
     _printer_load_state()
