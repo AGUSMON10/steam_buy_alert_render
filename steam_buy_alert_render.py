@@ -96,15 +96,14 @@ if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
 skins_a_vigilar = {
 
     "★ Paracord Knife | Crimson Web (Minimal Wear)": {
-        "pagado": 168.00,
-        "perdida_maxima": 20.00
+        "pagado": 113.00,
+        "perdida_maxima": 0.00
     },
 
     "★ StatTrak™ Paracord Knife | Blue Steel (Minimal Wear)": {
         "pagado": 147.00,
         "perdida_maxima": 10.00
     },
-
 
     "★ Paracord Knife | Stained (Factory New)": {
         "pagado": 117.00,
@@ -113,11 +112,6 @@ skins_a_vigilar = {
 
     "★ StatTrak™ Falchion Knife | Black Laminate (Factory New)": {
         "pagado": 154.00,
-        "perdida_maxima": 8.00
-    },
-
-    "★ Paracord Knife | Blue Steel (Factory New)": {
-        "pagado": 185.00,
         "perdida_maxima": 8.00
     },
 
@@ -147,7 +141,6 @@ ITEM_NAME_IDS = {
     "★ StatTrak™ Paracord Knife | Blue Steel (Minimal Wear)": 176097689,
     "★ Paracord Knife | Stained (Factory New)": 176100379,
     "★ StatTrak™ Falchion Knife | Black Laminate (Factory New)": 176283223,
-    "★ Paracord Knife | Blue Steel (Factory New)": 176099222,
     "M4A4 | Asiimov (Well-Worn)": 3455082,
     "★ Nomad Knife | Ultraviolet (Minimal Wear)": 176506620,
 }
