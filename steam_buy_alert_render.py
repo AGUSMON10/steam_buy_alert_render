@@ -800,6 +800,22 @@ def crear_session():
 
     s = requests.Session()
 
+    # Igual que el bot principal: fijar Steam Market en USD.
+    # /market/orderbook no acepta el parámetro currency=1;
+    # Steam toma la moneda desde la cookie de sesión.
+    s.cookies.set(
+        "steamCurrencyId",
+        "1",
+        domain=".steamcommunity.com",
+        path="/"
+    )
+    s.cookies.set(
+        "Steam_Language",
+        "english",
+        domain=".steamcommunity.com",
+        path="/"
+    )
+
     adapter = requests.adapters.HTTPAdapter(
         pool_connections=20,
         pool_maxsize=20
@@ -1735,37 +1751,18 @@ def buscar_precio(market_hash_name, session):
         }
 
     # =========================
-    # ITEM NAME ID
+    # STEAM ORDERBOOK
     # =========================
-
-    item_nameid = ITEM_NAME_IDS.get(market_hash_name)
-
-    if not item_nameid:
-
-        print(
-            f"[ERROR] No tengo item_nameid para "
-            f"{market_hash_name}"
-        )
-
-        return {
-            "buy_price": None,
-            "name": market_hash_name,
-            "from_cache": False,
-            "error": "missing_item_nameid"
-        }
-
-
-    # =========================
-    # PARAMETROS STEAM
-    # =========================
+    # Este es el mismo método del bot principal.
+    # No necesita ITEM_NAME_ID: consulta por nombre exacto de la skin.
 
     params = {
-        "country": "US",
-        "language": "english",
-        "currency": 1,
-        "item_nameid": str(item_nameid),
-        "two_factor": 0,
-        "norender": 1
+        "q": "Load",
+        "qp": json.dumps(
+            [730, market_hash_name],
+            ensure_ascii=False,
+            separators=(",", ":")
+        )
     }
 
     try:
@@ -1780,17 +1777,14 @@ def buscar_precio(market_hash_name, session):
             stats["requests_steam"] += 1
             stats_diarias["requests_steam"] += 1
 
-
         r = session.get(
-            "https://steamcommunity.com/market/itemordershistogram",
+            "https://steamcommunity.com/market/orderbook",
             params=params,
             headers=get_headers(),
-            timeout=(8, 15)
+            timeout=(10, 25)
         )
 
-        duracion_request = (
-            time.time() - inicio_request
-        )
+        duracion_request = time.time() - inicio_request
 
         with lock:
             stats["tiempo_consultas"] += duracion_request
@@ -1809,9 +1803,8 @@ def buscar_precio(market_hash_name, session):
             estado_app["errores_429"] += 1
 
             print(
-                f"[STEAM 429] "
-                f"{market_hash_name} | "
-                f"Steam respondió 429"
+                f"[STEAM 429 ORDERBOOK] "
+                f"{market_hash_name} | Steam respondió 429"
             )
 
             registrar_429()
@@ -1830,13 +1823,12 @@ def buscar_precio(market_hash_name, session):
         if r.status_code != 200:
 
             print(
-                f"[HTTP ERROR HISTOGRAM] "
-                f"{market_hash_name} | "
-                f"{r.status_code}"
+                f"[HTTP ERROR ORDERBOOK] "
+                f"{market_hash_name} | {r.status_code} | "
+                f"{r.text[:250]}"
             )
 
             with lock:
-
                 stats["requests_fallidas"] += 1
                 stats_diarias["requests_fallidas"] += 1
 
@@ -1851,22 +1843,19 @@ def buscar_precio(market_hash_name, session):
             }
 
         # =========================
-        # JSON
+        # JSON ORDERBOOK
         # =========================
 
         try:
-
-            data = r.json()
-
+            response_data = r.json()
         except Exception as e:
 
             print(
-                f"[JSON ERROR] "
-                f"{market_hash_name}: {e}"
+                f"[ORDERBOOK JSON ERROR] "
+                f"{market_hash_name}: {e} | {r.text[:250]}"
             )
 
             with lock:
-
                 stats["requests_fallidas"] += 1
                 stats_diarias["requests_fallidas"] += 1
 
@@ -1877,16 +1866,17 @@ def buscar_precio(market_hash_name, session):
                 "error": "json_error"
             }
 
-        # =========================
-        # STEAM SUCCESS FALSE
-        # =========================
+        outer = (
+            response_data.get("data")
+            if isinstance(response_data, dict)
+            else None
+        )
 
-        if not data.get("success"):
+        if not isinstance(outer, dict) or outer.get("success") not in (True, 1):
 
             print(
-                f"[HISTOGRAM] "
-                f"Steam respondió success=False | "
-                f"{market_hash_name}"
+                f"[ORDERBOOK] Steam no confirmó la consulta de "
+                f"{market_hash_name}: {str(response_data)[:350]}"
             )
 
             with lock:
@@ -1900,74 +1890,78 @@ def buscar_precio(market_hash_name, session):
                 "error": "steam_false"
             }
 
-        # =========================
-        # STEAM RESPONDIÓ BIEN
-        # =========================
+        book = outer.get("data")
+
+        if not isinstance(book, dict):
+
+            print(
+                f"[ORDERBOOK] Falta la información del libro de órdenes "
+                f"para {market_hash_name}: {str(response_data)[:350]}"
+            )
+
+            with lock:
+                stats["requests_fallidas"] += 1
+                stats_diarias["requests_fallidas"] += 1
+
+            return {
+                "buy_price": None,
+                "name": market_hash_name,
+                "from_cache": False,
+                "error": "json_error"
+            }
+
+        # La moneda se fija en USD mediante la cookie steamCurrencyId=1.
+        # Validamos eCurrency para no guardar por error un precio en otra moneda.
+        try:
+            currency = int(book.get("eCurrency"))
+        except (TypeError, ValueError):
+            currency = None
+
+        print(
+            f"[ORDERBOOK DIAG] {market_hash_name} | "
+            f"eCurrency={currency}"
+        )
+
+        if currency != 1:
+
+            print(
+                f"[ORDERBOOK MONEDA] {market_hash_name} | "
+                f"Se esperaba USD (1), Steam devolvió {currency}. "
+                f"No se guarda este precio."
+            )
+
+            with lock:
+                stats["requests_fallidas"] += 1
+                stats_diarias["requests_fallidas"] += 1
+
+            return {
+                "buy_price": None,
+                "name": market_hash_name,
+                "from_cache": False,
+                "error": "currency_not_usd"
+            }
+
+        # amtMaxBuyOrder es el importe de la mejor orden de compra,
+        # expresado en centavos. Lo convertimos a dólares.
+        buy_price_raw = book.get("amtMaxBuyOrder")
+
+        try:
+            buy_cents = int(buy_price_raw) if buy_price_raw is not None else 0
+            buy_price = buy_cents / 100.0 if buy_cents > 0 else None
+        except (TypeError, ValueError, OverflowError):
+            buy_price = None
 
         registrar_exito_steam()
 
         with lock:
-
             stats["requests_exitosas"] += 1
             stats_diarias["requests_exitosas"] += 1
-
-
-        # =========================
-        # BUY ORDER
-        # =========================
-
-        buy_price_raw = data.get(
-            "buy_order_price"
-        )
-
-        buy_price = None
-
-        if buy_price_raw:
-
-            try:
-
-                if isinstance(
-                    buy_price_raw,
-                    str
-                ):
-
-                    buy_clean = re.sub(
-                        r"[^0-9.]",
-                        "",
-                        buy_price_raw
-                    )
-
-                    buy_price = float(
-                        buy_clean
-                    )
-
-                else:
-
-                    buy_price = float(
-                        buy_price_raw
-                    )
-
-            except (
-                ValueError,
-                TypeError
-            ):
-
-                print(
-                    f"[ERROR] "
-                    f"Buy inválido: "
-                    f"{buy_price_raw}"
-                )
-
-        # =========================
-        # BUY INVÁLIDO
-        # =========================
 
         if buy_price is None or buy_price <= 0:
 
             print(
-                f"[HISTOGRAM] "
-                f"No se encontró BUY válido para "
-                f"{market_hash_name}"
+                f"[ORDERBOOK] No hay Buy Order válida para "
+                f"{market_hash_name} | amtMaxBuyOrder={buy_price_raw}"
             )
 
             return {
