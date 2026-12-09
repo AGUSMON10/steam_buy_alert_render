@@ -1188,7 +1188,7 @@ PRINTER_DEFAULTS = {
     "printer_lifetime_hours": 4320.0,
     "waste_percent": 5.0,
     "sale_multiplier": 3.5,
-    "seller_sale_multiplier": 4.0,
+    "seller_sale_multiplier": 4.2,
     "sale_commission_percent": 13.79
 }
 
@@ -1244,7 +1244,7 @@ def _printer_load_state():
                         # Migración del esquema anterior: elimina el porcentaje fijo y usa 3.5x/4x.
                         if "seller_sale_multiplier" not in cfg:
                             merged["sale_multiplier"] = 3.5
-                            merged["seller_sale_multiplier"] = 4.0
+                            merged["seller_sale_multiplier"] = 4.2
                         printer_state["config"] = merged
                     if isinstance(jobs, list):
                         printer_state["jobs"] = jobs
@@ -1271,7 +1271,7 @@ def _printer_load_state():
                     merged.update(loaded["config"])
                     if "seller_sale_multiplier" not in loaded["config"]:
                         merged["sale_multiplier"] = 3.5
-                        merged["seller_sale_multiplier"] = 4.0
+                        merged["seller_sale_multiplier"] = 4.2
                     printer_state["config"] = merged
                 if isinstance(loaded.get("jobs"), list):
                     printer_state["jobs"] = loaded["jobs"]
