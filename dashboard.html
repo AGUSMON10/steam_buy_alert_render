@@ -361,7 +361,7 @@ $('printerRows').addEventListener('click',async e=>{
     const third=Math.round(thirdRaw/50)*50;
     const seller=third-own;
     const hours=Number(j.total_hours||((Number(j.hours||0)*60+Number(j.minutes||0))/60));
-    const msg='PRESUPUESTO: '+j.name+'\\n\\nCosto de fabricación: '+pMoney(cost)+'\\nFilamento: '+pNum(j.grams)+' g\\nTiempo de impresión: '+pNum(hours)+' h\\n\\nPrecio para vender al público: '+pMoney(third)+'\\nTu ganancia: '+pMoney(seller)+'\\nMe tenés que entregar: '+pMoney(own)+'\\n\\nPresupuesto por una sola pieza.';
+    const msg='PRESUPUESTO: '+j.name+'\n\nCosto de fabricación: '+pMoney(cost)+'\nFilamento: '+pNum(j.grams)+' g\nTiempo de impresión: '+pNum(hours)+' h\n\nPrecio para vender al público: '+pMoney(third)+'\nTu ganancia: '+pMoney(seller)+'\nMe tenés que entregar: '+pMoney(own)+'\n\nPresupuesto por una sola pieza.';
     window.open('https://wa.me/?text='+encodeURIComponent(msg),'_blank');
   }
   if(del){
