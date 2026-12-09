@@ -895,7 +895,7 @@ PRINTER_DEFAULTS = {
             "price_paid": 30504,
             "price_per_kg": 30504,
             "source": "Mercado Libre (precio final con cupón)",
-            "active": true
+            "active": True
         },
         {
             "id": "fil-02",
@@ -906,7 +906,7 @@ PRINTER_DEFAULTS = {
             "price_paid": 30504,
             "price_per_kg": 30504,
             "source": "Mercado Libre (precio final con cupón)",
-            "active": true
+            "active": True
         },
         {
             "id": "fil-03",
@@ -917,7 +917,7 @@ PRINTER_DEFAULTS = {
             "price_paid": 25800,
             "price_per_kg": 25800,
             "source": "Mercado Libre (precio final con cupón)",
-            "active": true
+            "active": True
         },
         {
             "id": "fil-04",
@@ -928,7 +928,7 @@ PRINTER_DEFAULTS = {
             "price_paid": 25800,
             "price_per_kg": 25800,
             "source": "Mercado Libre (precio final con cupón)",
-            "active": true
+            "active": True
         },
         {
             "id": "fil-05",
@@ -939,7 +939,7 @@ PRINTER_DEFAULTS = {
             "price_paid": 25800,
             "price_per_kg": 25800,
             "source": "Mercado Libre (precio final con cupón)",
-            "active": true
+            "active": True
         },
         {
             "id": "fil-06",
@@ -950,7 +950,7 @@ PRINTER_DEFAULTS = {
             "price_paid": 24500,
             "price_per_kg": 24500,
             "source": "Mercado Libre (precio final con cupón)",
-            "active": true
+            "active": True
         },
         {
             "id": "fil-07",
@@ -961,7 +961,7 @@ PRINTER_DEFAULTS = {
             "price_paid": 24500,
             "price_per_kg": 24500,
             "source": "Mercado Libre (precio final con cupón)",
-            "active": true
+            "active": True
         },
         {
             "id": "fil-08",
@@ -972,7 +972,7 @@ PRINTER_DEFAULTS = {
             "price_paid": 19676,
             "price_per_kg": 19676,
             "source": "Mercado Libre (precio final con cupón)",
-            "active": true
+            "active": True
         },
         {
             "id": "fil-09",
@@ -983,7 +983,7 @@ PRINTER_DEFAULTS = {
             "price_paid": 23567,
             "price_per_kg": 23567,
             "source": "Mercado Libre (precio final con cupón)",
-            "active": true
+            "active": True
         },
         {
             "id": "fil-10",
@@ -994,7 +994,7 @@ PRINTER_DEFAULTS = {
             "price_paid": 25800,
             "price_per_kg": 25800,
             "source": "Mercado Libre (precio final con cupón)",
-            "active": true
+            "active": True
         },
         {
             "id": "fil-11",
@@ -1005,7 +1005,7 @@ PRINTER_DEFAULTS = {
             "price_paid": 19704,
             "price_per_kg": 19704,
             "source": "Mercado Libre (precio final con cupón)",
-            "active": true
+            "active": True
         },
         {
             "id": "fil-12",
@@ -1016,7 +1016,7 @@ PRINTER_DEFAULTS = {
             "price_paid": 34869,
             "price_per_kg": 34869,
             "source": "Mercado Libre (precio final con cupón)",
-            "active": true
+            "active": True
         },
         {
             "id": "fil-13",
@@ -1027,7 +1027,7 @@ PRINTER_DEFAULTS = {
             "price_paid": 31800,
             "price_per_kg": 31800,
             "source": "Mercado Libre (precio final con cupón)",
-            "active": true
+            "active": True
         },
         {
             "id": "fil-14",
@@ -1038,7 +1038,7 @@ PRINTER_DEFAULTS = {
             "price_paid": 36875,
             "price_per_kg": 36875,
             "source": "Mercado Libre (precio final con cupón)",
-            "active": true
+            "active": True
         },
         {
             "id": "fil-15",
@@ -1049,7 +1049,7 @@ PRINTER_DEFAULTS = {
             "price_paid": 35319,
             "price_per_kg": 35319,
             "source": "Mercado Libre (precio final con cupón)",
-            "active": true
+            "active": True
         },
         {
             "id": "fil-16",
@@ -1060,7 +1060,7 @@ PRINTER_DEFAULTS = {
             "price_paid": 25444,
             "price_per_kg": 25444,
             "source": "Mercado Libre (precio final con cupón)",
-            "active": true
+            "active": True
         },
         {
             "id": "fil-17",
@@ -1071,7 +1071,7 @@ PRINTER_DEFAULTS = {
             "price_paid": 35319,
             "price_per_kg": 35319,
             "source": "Mercado Libre (precio final con cupón)",
-            "active": true
+            "active": True
         },
         {
             "id": "fil-18",
@@ -1082,7 +1082,7 @@ PRINTER_DEFAULTS = {
             "price_paid": 24564,
             "price_per_kg": 24564,
             "source": "Mercado Libre (precio final con cupón)",
-            "active": true
+            "active": True
         },
         {
             "id": "fil-19",
@@ -1093,7 +1093,7 @@ PRINTER_DEFAULTS = {
             "price_paid": 23898,
             "price_per_kg": 23898,
             "source": "Mercado Libre (precio final con cupón)",
-            "active": true
+            "active": True
         },
         {
             "id": "fil-20",
@@ -1104,7 +1104,7 @@ PRINTER_DEFAULTS = {
             "price_paid": 23898,
             "price_per_kg": 23898,
             "source": "Mercado Libre (precio final con cupón)",
-            "active": true
+            "active": True
         },
         {
             "id": "fil-21",
@@ -1115,7 +1115,7 @@ PRINTER_DEFAULTS = {
             "price_paid": 42334,
             "price_per_kg": 42334,
             "source": "Mercado Libre (precio final con cupón)",
-            "active": true
+            "active": True
         },
         {
             "id": "fil-22",
@@ -1126,7 +1126,7 @@ PRINTER_DEFAULTS = {
             "price_paid": 22377,
             "price_per_kg": 22377,
             "source": "Mercado Libre (precio final con cupón)",
-            "active": true
+            "active": True
         },
         {
             "id": "fil-23",
@@ -1137,7 +1137,7 @@ PRINTER_DEFAULTS = {
             "price_paid": 27000,
             "price_per_kg": 27000,
             "source": "Mercado Libre (precio final con cupón)",
-            "active": true
+            "active": True
         },
         {
             "id": "fil-24",
@@ -1148,7 +1148,7 @@ PRINTER_DEFAULTS = {
             "price_paid": 27000,
             "price_per_kg": 27000,
             "source": "Mercado Libre (precio final con cupón)",
-            "active": true
+            "active": True
         },
         {
             "id": "fil-25",
@@ -1159,7 +1159,7 @@ PRINTER_DEFAULTS = {
             "price_paid": 27000,
             "price_per_kg": 27000,
             "source": "Mercado Libre (precio final con cupón)",
-            "active": true
+            "active": True
         },
         {
             "id": "fil-26",
@@ -1170,7 +1170,7 @@ PRINTER_DEFAULTS = {
             "price_paid": 27000,
             "price_per_kg": 27000,
             "source": "Mercado Libre (precio final con cupón)",
-            "active": true
+            "active": True
         },
         {
             "id": "fil-27",
@@ -1181,7 +1181,7 @@ PRINTER_DEFAULTS = {
             "price_paid": 27500,
             "price_per_kg": 27500,
             "source": "Mercado Libre (precio final con cupón)",
-            "active": true
+            "active": True
         }
     ],
     "printer_replacement_value": 150000.0,
@@ -1340,32 +1340,55 @@ def _printer_number(value, field, minimum=0, maximum=100000000):
 
 
 def _printer_calculate(data, config):
-    grams = _printer_number(data.get("grams"), "gramos", 0.01, 100000)
+    usages = data.get("filament_usages")
+    breakdown = []
+    if usages is not None:
+        if not isinstance(usages, list) or not 1 <= len(usages) <= 4:
+            raise ValueError("Elegí entre 1 y 4 filamentos.")
+        catalog = {
+            str(item.get("id")): item
+            for item in config.get("filaments", [])
+            if isinstance(item, dict) and item.get("active", True)
+        }
+        for usage in usages:
+            if not isinstance(usage, dict):
+                raise ValueError("Hay un filamento seleccionado inválido.")
+            filament = catalog.get(str(usage.get("filament_id", "")))
+            if not filament:
+                raise ValueError("Uno de los filamentos seleccionados ya no está disponible.")
+            grams_used = _printer_number(usage.get("grams"), "gramos de filamento", 0.01, 100000)
+            price = _printer_number(filament.get("price_per_kg", filament.get("price_paid")), "precio del filamento", 0, 100000000)
+            cost = grams_used / 1000.0 * price
+            breakdown.append({
+                "filament_id": filament["id"],
+                "brand": str(filament.get("brand", "")),
+                "material": str(filament.get("material", "")),
+                "color": str(filament.get("color", "")),
+                "name": f'{filament.get("brand", "")} {filament.get("material", "")} {filament.get("color", "")}'.strip(),
+                "grams": grams_used,
+                "price_per_kg": price,
+                "material_cost": round(cost, 2)
+            })
+        grams = sum(item["grams"] for item in breakdown)
+        material_cost = sum(item["material_cost"] for item in breakdown)
+        roll_price = 0
+    else:
+        grams = _printer_number(data.get("grams"), "gramos", 0.01, 100000)
+        roll_price = _printer_number(data.get("roll_price", config["filament_price_kg"]), "precio del rollo", 0, 100000000)
+        material_cost = grams / 1000.0 * roll_price
+
     hours = _printer_number(data.get("hours", 0), "horas", 0, 100000)
     minutes = _printer_number(data.get("minutes", 0), "minutos", 0, 59.99)
     extra = _printer_number(data.get("extra_cost", 0), "gastos adicionales", 0)
-    roll_price = _printer_number(
-        data.get("roll_price", config["filament_price_kg"]),
-        "precio del rollo", 0, 100000000
-    )
     watt = _printer_number(config["electricity_watt"], "consumo eléctrico", 0, 100000)
-    energy_price = _printer_number(
-        config["electricity_price_kwh"], "precio kWh", 0, 100000000
-    )
-    lifetime = _printer_number(
-        config["printer_lifetime_hours"], "vida útil", 0.01, 10000000
-    )
-    replacement = _printer_number(
-        config["printer_replacement_value"], "valor de reposición", 0, 1000000000
-    )
+    energy_price = _printer_number(config["electricity_price_kwh"], "precio kWh", 0, 100000000)
+    lifetime = _printer_number(config["printer_lifetime_hours"], "vida útil", 0.01, 10000000)
+    replacement = _printer_number(config["printer_replacement_value"], "valor de reposición", 0, 1000000000)
     waste = _printer_number(config["waste_percent"], "desperdicio", 0, 100)
     multiplier = _printer_number(config["sale_multiplier"], "multiplicador", 0, 1000)
-    commission = _printer_number(
-        config["sale_commission_percent"], "comisión", 0, 99.99
-    )
+    commission = _printer_number(config["sale_commission_percent"], "comisión", 0, 99.99)
 
     total_hours = hours + minutes / 60.0
-    material_cost = grams / 1000.0 * roll_price
     electricity_cost = (watt / 1000.0) * total_hours * energy_price
     wear_cost = (replacement / lifetime) * total_hours
     waste_cost = (material_cost + electricity_cost + wear_cost) * waste / 100.0
@@ -1379,6 +1402,8 @@ def _printer_calculate(data, config):
     estimated_profit = suggested_price * (1.0 - commission / 100.0) - manufacturing_cost
 
     return {
+        "filament_usages": breakdown,
+        "total_grams": round(grams, 2),
         "material_cost": round(material_cost, 2),
         "electricity_cost": round(electricity_cost, 2),
         "wear_cost": round(wear_cost, 2),
@@ -1451,8 +1476,8 @@ def api_impresora_add_job():
     data = request.get_json(silent=True) or {}
     name = str(data.get("name", "")).strip()
     material = str(data.get("material", "")).strip()
-    if not name or not material:
-        return jsonify({"error": "Ingresá el nombre de la pieza y el material."}), 400
+    if not name:
+        return jsonify({"error": "Ingresá el nombre de la pieza."}), 400
     with PRINTER_LOCK:
         config = copy.deepcopy(printer_state["config"])
     try:
@@ -1470,9 +1495,9 @@ def api_impresora_add_job():
             "id": str(__import__("uuid").uuid4()),
             "name": name,
             "date": str(data.get("date") or datetime.now(ZONA_ARG).date().isoformat()),
-            "material": material,
-            "brand": str(data.get("brand", "")).strip(),
-            "grams": float(data["grams"]),
+            "material": " + ".join(dict.fromkeys(x["material"] for x in costs.get("filament_usages", []))) if costs.get("filament_usages") else material,
+            "brand": " + ".join(dict.fromkeys(x["brand"] for x in costs.get("filament_usages", []))) if costs.get("filament_usages") else str(data.get("brand", "")).strip(),
+            "grams": float(costs["total_grams"]) if "total_grams" in costs else float(data["grams"]),
             "hours": float(data.get("hours", 0)),
             "minutes": float(data.get("minutes", 0)),
             "roll_price": float(data.get("roll_price", config["filament_price_kg"])),
@@ -1517,8 +1542,8 @@ def api_impresora_edit_job(job_id):
         return jsonify({"ok": True})
     data = request.get_json(silent=True) or {}
     merged = {**previous, **data}
-    if not str(merged.get("name", "")).strip() or not str(merged.get("material", "")).strip():
-        return jsonify({"error": "Nombre y material son obligatorios."}), 400
+    if not str(merged.get("name", "")).strip():
+        return jsonify({"error": "El nombre es obligatorio."}), 400
     try:
         costs = _printer_calculate(merged, config)
         sale_price = None
@@ -1533,7 +1558,7 @@ def api_impresora_edit_job(job_id):
             **merged,
             "name": str(merged["name"]).strip(),
             "material": str(merged["material"]).strip(),
-            "grams": float(merged["grams"]),
+            "grams": float(costs.get("total_grams", merged.get("grams", 0))),
             "hours": float(merged.get("hours", 0)),
             "minutes": float(merged.get("minutes", 0)),
             "sale_price": sale_price,
