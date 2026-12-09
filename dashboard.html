@@ -204,7 +204,7 @@ function renderPrinter(){
   $('pProfit').className='k-value '+(profit>=0?'green':'red');
   $('printerJobCount').textContent=jobs.length+' registros';
   $('printerRows').innerHTML=jobs.length?jobs.slice().reverse().map(j=>`<tr>
-    <td><b>${esc(j.name)}</b><div class="skin-sub">${esc(j.date||'')}</div></td><td>${(j.filament_usages||[]).length?(j.filament_usages||[]).map(f=>esc(f.name||[f.brand,f.material,f.color].filter(Boolean).join(' '))+' · '+pNum(f.grams)+' g').join('<div class="skin-sub">')+(j.filament_usages.length?'</div>':''):esc(j.material)+'<div class="skin-sub">'+esc(j.brand||'')+'</div>'}</td>
+    <td><b>${esc(j.name)}</b><div class="skin-sub">${esc(j.date||'')}</div></td><td>${(j.filament_usages||[]).length?(j.filament_usages||[]).map(f=>'<div class="skin-sub">'+esc(f.name||[f.brand,f.material,f.color].filter(Boolean).join(' '))+' · '+pNum(f.grams)+' g</div>').join(''):esc(j.material)+'<div class="skin-sub">'+esc(j.brand||'')+'</div>'}</td>
     <td>${pNum(j.grams)} g</td><td>${pNum(j.total_hours)} h</td><td>${pMoney(j.material_cost)}</td><td>${pMoney(j.electricity_cost)}</td><td>${pMoney(j.wear_cost)}</td><td><b>${pMoney(j.total_cost)}</b></td>
     <td>${j.sale_price==null?'—':pMoney(j.sale_price)}</td><td class="${j.profit==null?'':j.profit>=0?'green':'red'}">${j.profit==null?'—':pMoney(j.profit)}</td>
     <td><div class="printer-actions"><button type="button" data-edit="${esc(j.id)}">Editar</button><button type="button" data-delete="${esc(j.id)}">Eliminar</button></div></td></tr>`).join(''):'<tr><td colspan="11" class="empty">Todavía no hay impresiones guardadas.</td></tr>';
