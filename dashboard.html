@@ -240,21 +240,20 @@ function renderPrinter(){
 }
 function renderPrinterBundles(){
   const root=$('printerBundles');
-  if(!printerBundles.length){root.innerHTML='<div class="empty">Todavía no hay conjuntos. Marcá dos o más piezas del historial y agrupálas cuando se vendan juntas.</div>';return}
+  if(!printerBundles.length){root.innerHTML='<div class="empty">Todavía no hay conjuntos. Marcá uno o más productos del historial y agrupálos para armar un presupuesto.</div>';return}
   root.innerHTML='<div class="bundle-list">'+printerBundles.map(b=>{
-    const ids=new Set(b.job_ids||[]),items=printerJobs.filter(j=>ids.has(j.id));
-    const cost=items.reduce((s,j)=>s+Number(j.total_cost||0),0);
-    const grams=items.reduce((s,j)=>s+Number(j.grams||0),0);
-    const hours=items.reduce((s,j)=>s+Number(j.total_hours||0),0);
-    const ownRaw=items.reduce((s,j)=>s+Number(j.own_sale_price??j.suggested_price??Number(j.total_cost||0)*Number(printerConfig?.sale_multiplier||3.5)),0);
-    const thirdRaw=items.reduce((s,j)=>s+Number(j.seller_sale_price??Number(j.total_cost||0)*Number(printerConfig?.seller_sale_multiplier||4.2)),0);
-    const own=Math.round(ownRaw/50)*50;
-    const third=Math.round(thirdRaw/50)*50;
-    const seller=third-own;
-    const lines=items.map(j=>'• '+j.name+' — '+pNum(j.grams)+' g').join('\n');
-    const msg='PEDIDO: '+b.name+'\n\n'+lines+'\n\nCosto de fabricación: '+pMoney(cost)+'\nPrecio para vender al público: '+pMoney(third)+'\nTu ganancia: '+pMoney(seller)+'\nMe tenés que entregar: '+pMoney(own)+'\n\nEl precio indicado es el total por todo el conjunto.';
-    return `<div class="bundle-card"><div class="bundle-top"><div><div class="bundle-name">${esc(b.name)}</div><div class="bundle-meta">${items.length} piezas · creado ${esc(b.date||'')}</div></div><div class="bundle-actions"><button class="btn primary" type="button" data-share-bundle="${esc(b.id)}">Compartir por WhatsApp</button><button class="btn" type="button" data-unbundle="${esc(b.id)}">Desarmar conjunto</button></div></div>
-      <div class="bundle-stats"><div class="bundle-stat"><span>Te costó fabricar</span><b>${pMoney(cost)}</b></div><div class="bundle-stat"><span>Precio si vendés vos</span><b>${pMoney(own)}</b></div><div class="bundle-stat"><span>Precio de venta tercero</span><b>${pMoney(third)}</b></div><div class="bundle-stat"><span>Gana el tercero</span><b class="green">${pMoney(seller)}</b></div><div class="bundle-stat"><span>Tiempo · filamento</span><b>${pNum(hours)} h · ${pNum(grams)} g</b></div></div></div>`;
+    const ids=new Set(b.job_ids||[]);
+    const items=printerJobs.filter(j=>ids.has(j.id)).map(j=>({...j,quantity:Math.max(1,Number(b.quantities?.[j.id]||1))}));
+    const cost=items.reduce((s,j)=>s+Number(j.total_cost||0)*j.quantity,0);
+    const grams=items.reduce((s,j)=>s+Number(j.grams||0)*j.quantity,0);
+    const hours=items.reduce((s,j)=>s+Number(j.total_hours||0)*j.quantity,0);
+    const units=items.reduce((s,j)=>s+j.quantity,0);
+    const ownRaw=items.reduce((s,j)=>s+Number(j.own_sale_price??j.suggested_price??Number(j.total_cost||0)*Number(printerConfig?.sale_multiplier||3.5))*j.quantity,0);
+    const thirdRaw=items.reduce((s,j)=>s+Number(j.seller_sale_price??Number(j.total_cost||0)*Number(printerConfig?.seller_sale_multiplier||4.2))*j.quantity,0);
+    const own=Math.round(ownRaw/50)*50,third=Math.round(thirdRaw/50)*50,seller=third-own;
+    return `<div class="bundle-card"><div class="bundle-top"><div><div class="bundle-name">${esc(b.name)}</div><div class="bundle-meta">${units} unidades · ${items.length} productos distintos · creado ${esc(b.date||'')}</div></div><div class="bundle-actions"><button class="btn primary" type="button" data-share-bundle="${esc(b.id)}">Compartir por WhatsApp</button><button class="btn" type="button" data-unbundle="${esc(b.id)}">Desarmar conjunto</button></div></div>
+      <div class="bundle-stats"><div class="bundle-stat"><span>Te costó fabricar</span><b>${pMoney(cost)}</b></div><div class="bundle-stat"><span>Precio si vendés vos</span><b>${pMoney(own)}</b></div><div class="bundle-stat"><span>Precio de venta tercero</span><b>${pMoney(third)}</b></div><div class="bundle-stat"><span>Gana el tercero</span><b class="green">${pMoney(seller)}</b></div><div class="bundle-stat"><span>Tiempo · filamento</span><b>${pNum(hours)} h · ${pNum(grams)} g</b></div></div>
+      <div class="bundle-meta" style="margin-top:8px">${items.map(j=>esc(j.name)+' × '+j.quantity+' ('+pNum(Number(j.grams||0)*j.quantity)+' g)').join(' · ')}</div></div>`;
   }).join('')+'</div>';
 }
 function drawPrinterCharts(jobs){
@@ -324,24 +323,34 @@ $('printerRows').addEventListener('change',e=>{
 });
 $('createBundleBtn').addEventListener('click',async()=>{
   const ids=[...document.querySelectorAll('[data-select-job]:checked')].map(x=>x.dataset.selectJob);
-  if(ids.length<2){alert('Seleccioná al menos dos impresiones.');return}
+  if(!ids.length){alert('Seleccioná al menos un producto.');return}
   const name=prompt('Nombre del conjunto o pedido:','Pedido nuevo');
   if(!name||!name.trim())return;
-  try{await printerRequest('/api/impresora/bundles',{method:'POST',body:JSON.stringify({name:name.trim(),job_ids:ids})});await loadPrinter()}
+  const quantities={};
+  for(const id of ids){
+    const job=printerJobs.find(j=>j.id===id);
+    const raw=prompt('¿Cuántas unidades de "'+(job?.name||'este producto')+'" incluimos?', '1');
+    if(raw===null)return;
+    const qty=Number(raw);
+    if(!Number.isInteger(qty)||qty<1||qty>100){alert('Ingresá una cantidad entera entre 1 y 100.');return}
+    quantities[id]=qty;
+  }
+  try{await printerRequest('/api/impresora/bundles',{method:'POST',body:JSON.stringify({name:name.trim(),job_ids:ids,quantities})});await loadPrinter()}
   catch(err){alert(err.message)}
 });
 $('printerBundles').addEventListener('click',async e=>{
   const share=e.target.closest('[data-share-bundle]'),unbundle=e.target.closest('[data-unbundle]');
   if(share){
     const b=printerBundles.find(x=>x.id===share.dataset.shareBundle);if(!b)return;
-    const items=printerJobs.filter(j=>(b.job_ids||[]).includes(j.id));
-    const cost=items.reduce((s,j)=>s+Number(j.total_cost||0),0);
-    const ownRaw=items.reduce((s,j)=>s+Number(j.own_sale_price??j.suggested_price??Number(j.total_cost||0)*Number(printerConfig?.sale_multiplier||3.5)),0);
-    const thirdRaw=items.reduce((s,j)=>s+Number(j.seller_sale_price??Number(j.total_cost||0)*Number(printerConfig?.seller_sale_multiplier||4.2)),0);
-    const own=Math.round(ownRaw/50)*50;
-    const third=Math.round(thirdRaw/50)*50;
-    const seller=third-own,lines=items.map(j=>'• '+j.name+' — '+pNum(j.grams)+' g').join('\n');
-    const msg='PEDIDO: '+b.name+'\n\n'+lines+'\n\nCosto de fabricación: '+pMoney(cost)+'\nPrecio para vender al público: '+pMoney(third)+'\nTu ganancia: '+pMoney(seller)+'\nMe tenés que entregar: '+pMoney(own)+'\n\nEl precio indicado es el total por todo el conjunto.';
+    const items=printerJobs.filter(j=>(b.job_ids||[]).includes(j.id)).map(j=>({...j,quantity:Math.max(1,Number(b.quantities?.[j.id]||1))}));
+    const cost=items.reduce((s,j)=>s+Number(j.total_cost||0)*j.quantity,0);
+    const grams=items.reduce((s,j)=>s+Number(j.grams||0)*j.quantity,0);
+    const hours=items.reduce((s,j)=>s+Number(j.total_hours||0)*j.quantity,0);
+    const ownRaw=items.reduce((s,j)=>s+Number(j.own_sale_price??j.suggested_price??Number(j.total_cost||0)*Number(printerConfig?.sale_multiplier||3.5))*j.quantity,0);
+    const thirdRaw=items.reduce((s,j)=>s+Number(j.seller_sale_price??Number(j.total_cost||0)*Number(printerConfig?.seller_sale_multiplier||4.2))*j.quantity,0);
+    const own=Math.round(ownRaw/50)*50,third=Math.round(thirdRaw/50)*50,seller=third-own;
+    const lines=items.map(j=>'• '+j.name+' × '+j.quantity+' — '+pNum(Number(j.grams||0)*j.quantity)+' g').join('\\n');
+    const msg='PEDIDO: '+b.name+'\\n\\n'+lines+'\\n\\nCosto de fabricación: '+pMoney(cost)+'\\nFilamento total: '+pNum(grams)+' g\\nTiempo total estimado: '+pNum(hours)+' h\\nPrecio para vender al público: '+pMoney(third)+'\\nTu ganancia: '+pMoney(seller)+'\\nMe tenés que entregar: '+pMoney(own)+'\\n\\nEl precio indicado es el total por todas las unidades.';
     window.open('https://wa.me/?text='+encodeURIComponent(msg),'_blank');
   }
   if(unbundle){
