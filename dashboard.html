@@ -232,7 +232,7 @@ function renderPrinter(){
       <td><b>${esc(j.name)}</b><div class="skin-sub">${esc(j.date||'')}${group?' · '+esc(group.name):''}</div></td>
       <td>${filaments}</td><td>${pNum(j.grams)} g</td><td>${pNum(j.total_hours||((Number(j.hours||0)*60+Number(j.minutes||0))/60))} h</td>
       <td><b>${pMoney(cost)}</b></td><td>${pMoney(own)}</td><td>${pMoney(third)}</td><td class="green">${pMoney(sellerGain)}</td>
-      <td><div class="printer-actions"><button type="button" data-edit="${esc(j.id)}">Editar</button><button type="button" data-delete="${esc(j.id)}">Eliminar</button></div></td></tr>`;
+      <td><div class="printer-actions"><button type="button" data-share-job="${esc(j.id)}">Compartir</button><button type="button" data-edit="${esc(j.id)}">Editar</button><button type="button" data-delete="${esc(j.id)}">Eliminar</button></div></td></tr>`;
   }).join(''):'<tr><td colspan="10" class="empty">Todavía no hay impresiones guardadas.</td></tr>';
   $('selectedJobCount').textContent=document.querySelectorAll('[data-select-job]:checked').length;
   renderPrinterBundles();
@@ -351,7 +351,19 @@ $('printerBundles').addEventListener('click',async e=>{
   }
 });
 $('printerRows').addEventListener('click',async e=>{
-  const del=e.target.closest('[data-delete]'),edit=e.target.closest('[data-edit]');
+  const share=e.target.closest('[data-share-job]'),del=e.target.closest('[data-delete]'),edit=e.target.closest('[data-edit]');
+  if(share){
+    const j=printerJobs.find(x=>x.id===share.dataset.shareJob);if(!j)return;
+    const cost=Number(j.total_cost||0);
+    const ownRaw=Number(j.own_sale_price??j.suggested_price??cost*Number(printerConfig?.sale_multiplier||3.5));
+    const thirdRaw=Number(j.seller_sale_price??cost*Number(printerConfig?.seller_sale_multiplier||4.2));
+    const own=Math.round(ownRaw/50)*50;
+    const third=Math.round(thirdRaw/50)*50;
+    const seller=third-own;
+    const hours=Number(j.total_hours||((Number(j.hours||0)*60+Number(j.minutes||0))/60));
+    const msg='PRESUPUESTO: '+j.name+'\\n\\nCosto de fabricación: '+pMoney(cost)+'\\nFilamento: '+pNum(j.grams)+' g\\nTiempo de impresión: '+pNum(hours)+' h\\n\\nPrecio para vender al público: '+pMoney(third)+'\\nTu ganancia: '+pMoney(seller)+'\\nMe tenés que entregar: '+pMoney(own)+'\\n\\nPresupuesto por una sola pieza.';
+    window.open('https://wa.me/?text='+encodeURIComponent(msg),'_blank');
+  }
   if(del){
     const id=del.dataset.delete;if(!confirm('¿Eliminar este registro de impresión?'))return;
     try{await printerRequest('/api/impresora/jobs/'+encodeURIComponent(id),{method:'DELETE'});await loadPrinter()}catch(err){alert(err.message)}
