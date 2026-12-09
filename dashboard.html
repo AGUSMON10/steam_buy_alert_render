@@ -10,6 +10,8 @@
 @media(max-width:1150px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.main-grid{grid-template-columns:1fr}}@media(max-width:650px){.wrap{padding:18px 12px 32px}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.k-value{font-size:23px}.title{font-size:21px}.bottom-grid{grid-template-columns:1fr}.card{padding:14px}.table-head{padding:14px}}
 
 .module-nav{display:flex;gap:9px;margin:-7px 0 22px;padding:6px;background:#0e141e;border:1px solid var(--line);border-radius:14px;width:max-content;max-width:100%}.module-tab{border:0;background:transparent;color:var(--muted);padding:10px 16px;border-radius:10px;font:inherit;font-weight:800;cursor:pointer}.module-tab.active{background:#202c40;color:var(--text);box-shadow:inset 0 0 0 1px #34445f}.printer-heading{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin:4px 0 18px}.printer-kpis{grid-template-columns:repeat(6,minmax(0,1fr));margin-bottom:15px}.printer-two{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:15px}.printer-form{display:grid;gap:11px}.printer-form label{display:grid;gap:6px;color:var(--muted);font-size:11px;font-weight:700}.printer-form input{width:100%;min-width:0;background:#0d131d;border:1px solid var(--line);border-radius:9px;color:var(--text);padding:10px 11px;font:inherit;font-size:13px;outline:none}.printer-form input:focus{border-color:var(--blue)}.form-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.calc-results{display:grid;grid-template-columns:1fr 1fr;gap:9px;background:#0c131e;border:1px solid var(--line);border-radius:12px;padding:13px;margin-top:3px}.calc-results>div{display:flex;justify-content:space-between;gap:8px;font-size:12px}.calc-results span{color:var(--muted)}.calc-results b{font-variant-numeric:tabular-nums}.calc-results>div:nth-last-child(-n+3){padding-top:8px;border-top:1px solid var(--line)}.form-actions{display:flex;gap:8px;flex-wrap:wrap}.btn.primary{background:#263b5d;border-color:#46679c}.invoice-box{border:1px solid #34445f;background:#101a29;border-radius:11px;padding:12px;font-size:12px;color:var(--muted)}.invoice-box b{color:var(--text)}.invoice-box p{margin:5px 0}.invoice-box small{line-height:1.5}.printer-table{min-width:1250px}.printer-table td{text-align:right}.printer-table td:first-child{text-align:left}.printer-actions{display:flex;gap:5px;justify-content:flex-end}.printer-actions button{border:1px solid var(--line);background:#121a27;color:var(--text);border-radius:7px;padding:6px 8px;cursor:pointer;font-size:11px}.printer-actions button:hover{border-color:var(--blue)}.printer-charts .chart-wrap{height:220px}
+.bundle-list{display:grid;gap:10px}.bundle-card{border:1px solid var(--line);border-radius:12px;padding:13px;background:#0d1521}.bundle-top{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}.bundle-name{font-weight:800}.bundle-meta{font-size:11px;color:var(--muted);margin-top:4px}.bundle-stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:12px 0}.bundle-stat{background:#121d2c;border-radius:9px;padding:9px}.bundle-stat span{display:block;color:var(--muted);font-size:10px}.bundle-stat b{display:block;margin-top:3px;font-size:13px}.job-check{width:16px;height:16px;accent-color:#79a9ff;cursor:pointer}.bundle-actions{display:flex;gap:7px;flex-wrap:wrap}
+@media(max-width:700px){.bundle-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:1150px){.printer-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:650px){.module-nav{width:100%}.module-tab{flex:1;padding:10px 7px}.printer-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.printer-two{grid-template-columns:1fr}.form-row{grid-template-columns:1fr}.calc-results{grid-template-columns:1fr}.printer-heading .title{font-size:22px}}
 </style></head>
 <body><div class="wrap">
@@ -90,7 +92,11 @@
     <div class="card"><div class="card-head"><div><div class="card-title">Composición de gastos</div><div class="card-desc">Costos acumulados de los trabajos guardados</div></div></div><div class="chart-wrap"><canvas id="printerCostChart"></canvas></div></div>
     <div class="card"><div class="card-head"><div><div class="card-title">Evolución de impresiones</div><div class="card-desc">Costo de fabricación por trabajo, en orden cronológico</div></div></div><div class="chart-wrap"><canvas id="printerJobsChart"></canvas></div></div>
   </section>
-  <section class="card table-card"><div class="table-head"><div><div class="card-title">Historial de impresiones</div><div class="card-desc">Podés editar o eliminar cada trabajo</div></div><span class="pill" id="printerJobCount">0 registros</span></div><div class="table-scroll"><table class="printer-table"><thead><tr><th>Pieza / fecha</th><th>Filamentos usados</th><th>Gramos</th><th>Tiempo</th><th>Costo filamento</th><th>Electricidad</th><th>Desgaste</th><th>Costo total</th><th>Venta</th><th>Ganancia</th><th>Acciones</th></tr></thead><tbody id="printerRows"><tr><td colspan="11" class="empty">Todavía no hay impresiones guardadas.</td></tr></tbody></table></div></section>
+  <section class="card" style="margin-bottom:15px">
+    <div class="card-head"><div><div class="card-title">Pedidos y conjuntos</div><div class="card-desc">Seleccioná varias impresiones del historial y agrupá las piezas que se venden juntas.</div></div><button class="btn primary" id="createBundleBtn" type="button">＋ Agrupar seleccionadas (<span id="selectedJobCount">0</span>)</button></div>
+    <div id="printerBundles"><div class="empty">Todavía no hay conjuntos creados.</div></div>
+  </section>
+  <section class="card table-card"><div class="table-head"><div><div class="card-title">Historial de impresiones</div><div class="card-desc">Costo real, ambos precios de venta y ganancia del vendedor, pieza por pieza</div></div><span class="pill" id="printerJobCount">0 registros</span></div><div class="table-scroll"><table class="printer-table"><thead><tr><th>+</th><th>Pieza / fecha</th><th>Filamentos usados</th><th>Gramos</th><th>Tiempo</th><th>Lo que te costó</th><th>Venta propia</th><th>Venta por tercero</th><th>Gana el tercero</th><th>Acciones</th></tr></thead><tbody id="printerRows"><tr><td colspan="10" class="empty">Todavía no hay impresiones guardadas.</td></tr></tbody></table></div></section>
   <div class="footer"><span>Impresora 3D · Módulo independiente</span><span>La potencia nominal máxima de 1300 W no se usa como consumo constante.</span></div>
 </section>
 </div>
@@ -112,7 +118,7 @@ $('refreshBtn').addEventListener('click',refresh);$('searchSkin').addEventListen
 // ==========================================================
 // MÓDULO IMPRESORA 3D: llamadas y estado completamente separados de Steam
 // ==========================================================
-let printerData=null, printerConfig=null, printerJobs=[];
+let printerData=null, printerConfig=null, printerJobs=[], printerBundles=[];
 const pMoney=v=>'$'+Number(v||0).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
 const pNum=v=>Number(v||0).toLocaleString('es-AR',{maximumFractionDigits:2});
 async function printerRequest(url,options={}){
@@ -215,12 +221,39 @@ function renderPrinter(){
   $('pProfit').textContent=pMoney(profit);$('pMargin').textContent=soldCost?(profit/soldCost*100).toFixed(1)+'%':'—';
   $('pProfit').className='k-value '+(profit>=0?'green':'red');
   $('printerJobCount').textContent=jobs.length+' registros';
-  $('printerRows').innerHTML=jobs.length?jobs.slice().reverse().map(j=>`<tr>
-    <td><b>${esc(j.name)}</b><div class="skin-sub">${esc(j.date||'')}</div></td><td>${(j.filament_usages||[]).length?(j.filament_usages||[]).map(f=>'<div class="skin-sub">'+esc(f.name||[f.brand,f.material,f.color].filter(Boolean).join(' '))+' · '+pNum(f.grams)+' g</div>').join(''):esc(j.material)+'<div class="skin-sub">'+esc(j.brand||'')+'</div>'}</td>
-    <td>${pNum(j.grams)} g</td><td>${pNum(j.total_hours)} h</td><td>${pMoney(j.material_cost)}</td><td>${pMoney(j.electricity_cost)}</td><td>${pMoney(j.wear_cost)}</td><td><b>${pMoney(j.total_cost)}</b></td>
-    <td>${j.sale_price==null?'—':pMoney(j.sale_price)+(j.sale_channel==='seller'?'<div class="skin-sub">Comisión: '+pMoney(j.sale_commission_amount)+'</div>':'<div class="skin-sub">Venta propia</div>')}</td><td class="${j.profit==null?'':j.profit>=0?'green':'red'}">${j.profit==null?'—':pMoney(j.profit)}</td>
-    <td><div class="printer-actions"><button type="button" data-edit="${esc(j.id)}">Editar</button><button type="button" data-delete="${esc(j.id)}">Eliminar</button></div></td></tr>`).join(''):'<tr><td colspan="11" class="empty">Todavía no hay impresiones guardadas.</td></tr>';
+  $('printerRows').innerHTML=jobs.length?jobs.slice().reverse().map(j=>{
+    const cost=Number(j.total_cost||0), own=Number(j.own_sale_price??j.suggested_price??cost*Number(printerConfig?.sale_multiplier||3.5));
+    const third=Number(j.seller_sale_price??cost*Number(printerConfig?.seller_sale_multiplier||4.2));
+    const sellerGain=Math.max(0,third-own);
+    const filaments=(j.filament_usages||[]).length?(j.filament_usages||[]).map(f=>'<div class="skin-sub">'+esc(f.name||[f.brand,f.material,f.color].filter(Boolean).join(' '))+' · '+pNum(f.grams)+' g</div>').join(''):esc(j.material)+'<div class="skin-sub">'+esc(j.brand||'')+'</div>';
+    const group=printerBundles.find(b=>b.id===j.bundle_id);
+    return `<tr>
+      <td><input class="job-check" type="checkbox" data-select-job="${esc(j.id)}" ${j.bundle_id?'disabled title="Ya pertenece a un conjunto"':''}></td>
+      <td><b>${esc(j.name)}</b><div class="skin-sub">${esc(j.date||'')}${group?' · '+esc(group.name):''}</div></td>
+      <td>${filaments}</td><td>${pNum(j.grams)} g</td><td>${pNum(j.total_hours||((Number(j.hours||0)*60+Number(j.minutes||0))/60))} h</td>
+      <td><b>${pMoney(cost)}</b></td><td>${pMoney(own)}</td><td>${pMoney(third)}</td><td class="green">${pMoney(sellerGain)}</td>
+      <td><div class="printer-actions"><button type="button" data-edit="${esc(j.id)}">Editar</button><button type="button" data-delete="${esc(j.id)}">Eliminar</button></div></td></tr>`;
+  }).join(''):'<tr><td colspan="10" class="empty">Todavía no hay impresiones guardadas.</td></tr>';
+  $('selectedJobCount').textContent=document.querySelectorAll('[data-select-job]:checked').length;
+  renderPrinterBundles();
   drawPrinterCharts(jobs);
+}
+function renderPrinterBundles(){
+  const root=$('printerBundles');
+  if(!printerBundles.length){root.innerHTML='<div class="empty">Todavía no hay conjuntos. Marcá dos o más piezas del historial y agrupálas cuando se vendan juntas.</div>';return}
+  root.innerHTML='<div class="bundle-list">'+printerBundles.map(b=>{
+    const ids=new Set(b.job_ids||[]),items=printerJobs.filter(j=>ids.has(j.id));
+    const cost=items.reduce((s,j)=>s+Number(j.total_cost||0),0);
+    const grams=items.reduce((s,j)=>s+Number(j.grams||0),0);
+    const hours=items.reduce((s,j)=>s+Number(j.total_hours||0),0);
+    const own=items.reduce((s,j)=>s+Number(j.own_sale_price??j.suggested_price??Number(j.total_cost||0)*Number(printerConfig?.sale_multiplier||3.5)),0);
+    const third=items.reduce((s,j)=>s+Number(j.seller_sale_price??Number(j.total_cost||0)*Number(printerConfig?.seller_sale_multiplier||4.2)),0);
+    const seller=third-own;
+    const lines=items.map(j=>'• '+j.name+' — '+pNum(j.grams)+' g').join('\n');
+    const msg='PEDIDO: '+b.name+'\n\n'+lines+'\n\nCosto de fabricación: '+pMoney(cost)+'\nPrecio para vender al público: '+pMoney(third)+'\nTu ganancia: '+pMoney(seller)+'\nMe tenés que entregar: '+pMoney(own)+'\n\nEl precio indicado es el total por todo el conjunto.';
+    return `<div class="bundle-card"><div class="bundle-top"><div><div class="bundle-name">${esc(b.name)}</div><div class="bundle-meta">${items.length} piezas · creado ${esc(b.date||'')}</div></div><div class="bundle-actions"><button class="btn primary" type="button" data-share-bundle="${esc(b.id)}">Compartir por WhatsApp</button><button class="btn" type="button" data-unbundle="${esc(b.id)}">Desarmar conjunto</button></div></div>
+      <div class="bundle-stats"><div class="bundle-stat"><span>Te costó fabricar</span><b>${pMoney(cost)}</b></div><div class="bundle-stat"><span>Precio si vendés vos</span><b>${pMoney(own)}</b></div><div class="bundle-stat"><span>Precio de venta tercero</span><b>${pMoney(third)}</b></div><div class="bundle-stat"><span>Gana el tercero</span><b class="green">${pMoney(seller)}</b></div><div class="bundle-stat"><span>Tiempo · filamento</span><b>${pNum(hours)} h · ${pNum(grams)} g</b></div></div></div>`;
+  }).join('')+'</div>';
 }
 function drawPrinterCharts(jobs){
   const draw=(id,values,labels)=>{
@@ -245,7 +278,7 @@ function drawPrinterCharts(jobs){
 async function loadPrinter(){
   try{
     const data=await printerRequest('/api/impresora');
-    printerData=data;printerConfig=data.config||{};printerJobs=data.jobs||[];
+    printerData=data;printerConfig=data.config||{};printerJobs=data.jobs||[];printerBundles=data.bundles||[];
     fillPrinterConfig(printerConfig);renderFilamentSelectors();renderPrinter();calculatePreview();
     $('printerSaveStatus').textContent='Datos cargados · '+printerJobs.length+' trabajos';
   }catch(e){$('printerSaveStatus').textContent='Error: '+e.message}
@@ -283,6 +316,35 @@ $('printerCalc').addEventListener('submit',async e=>{
   if(!body.date)body.date=new Date().toISOString().slice(0,10);
   try{await printerRequest('/api/impresora/jobs',{method:'POST',body:JSON.stringify(body)});form.reset();$('filamentCount').value='1';$('printerCalc').elements.namedItem('hours').value=1;$('printerCalc').elements.namedItem('minutes').value=0;$('printerCalc').elements.namedItem('extra_cost').value=0;renderFilamentSelectors();await loadPrinter();$('printerSaveStatus').textContent='Impresión guardada';}
   catch(err){alert(err.message)}
+});
+$('printerRows').addEventListener('change',e=>{
+  if(e.target.matches('[data-select-job]'))$('selectedJobCount').textContent=document.querySelectorAll('[data-select-job]:checked').length;
+});
+$('createBundleBtn').addEventListener('click',async()=>{
+  const ids=[...document.querySelectorAll('[data-select-job]:checked')].map(x=>x.dataset.selectJob);
+  if(ids.length<2){alert('Seleccioná al menos dos impresiones.');return}
+  const name=prompt('Nombre del conjunto o pedido:','Pedido nuevo');
+  if(!name||!name.trim())return;
+  try{await printerRequest('/api/impresora/bundles',{method:'POST',body:JSON.stringify({name:name.trim(),job_ids:ids})});await loadPrinter()}
+  catch(err){alert(err.message)}
+});
+$('printerBundles').addEventListener('click',async e=>{
+  const share=e.target.closest('[data-share-bundle]'),unbundle=e.target.closest('[data-unbundle]');
+  if(share){
+    const b=printerBundles.find(x=>x.id===share.dataset.shareBundle);if(!b)return;
+    const items=printerJobs.filter(j=>(b.job_ids||[]).includes(j.id));
+    const cost=items.reduce((s,j)=>s+Number(j.total_cost||0),0);
+    const own=items.reduce((s,j)=>s+Number(j.own_sale_price??j.suggested_price??Number(j.total_cost||0)*Number(printerConfig?.sale_multiplier||3.5)),0);
+    const third=items.reduce((s,j)=>s+Number(j.seller_sale_price??Number(j.total_cost||0)*Number(printerConfig?.seller_sale_multiplier||4.2)),0);
+    const seller=third-own,lines=items.map(j=>'• '+j.name+' — '+pNum(j.grams)+' g').join('\n');
+    const msg='PEDIDO: '+b.name+'\n\n'+lines+'\n\nCosto de fabricación: '+pMoney(cost)+'\nPrecio para vender al público: '+pMoney(third)+'\nTu ganancia: '+pMoney(seller)+'\nMe tenés que entregar: '+pMoney(own)+'\n\nEl precio indicado es el total por todo el conjunto.';
+    window.open('https://wa.me/?text='+encodeURIComponent(msg),'_blank');
+  }
+  if(unbundle){
+    if(!confirm('¿Desarmar este conjunto? Las impresiones seguirán guardadas por separado.'))return;
+    try{await printerRequest('/api/impresora/bundles/'+encodeURIComponent(unbundle.dataset.unbundle),{method:'DELETE'});await loadPrinter()}
+    catch(err){alert(err.message)}
+  }
 });
 $('printerRows').addEventListener('click',async e=>{
   const del=e.target.closest('[data-delete]'),edit=e.target.closest('[data-edit]');
