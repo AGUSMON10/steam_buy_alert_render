@@ -279,9 +279,9 @@ $('printerConfig').addEventListener('submit',async e=>{
   catch(err){alert(err.message)}
 });
 $('printerCalc').addEventListener('submit',async e=>{
-  e.preventDefault();const body=printerPayload();
+  e.preventDefault();const form=e.currentTarget;const body=printerPayload();
   if(!body.date)body.date=new Date().toISOString().slice(0,10);
-  try{await printerRequest('/api/impresora/jobs',{method:'POST',body:JSON.stringify(body)});e.currentTarget.reset();$('filamentCount').value='1';$('printerCalc').elements.namedItem('hours').value=1;$('printerCalc').elements.namedItem('minutes').value=0;$('printerCalc').elements.namedItem('extra_cost').value=0;renderFilamentSelectors();await loadPrinter();$('printerSaveStatus').textContent='Impresión guardada';}
+  try{await printerRequest('/api/impresora/jobs',{method:'POST',body:JSON.stringify(body)});form.reset();$('filamentCount').value='1';$('printerCalc').elements.namedItem('hours').value=1;$('printerCalc').elements.namedItem('minutes').value=0;$('printerCalc').elements.namedItem('extra_cost').value=0;renderFilamentSelectors();await loadPrinter();$('printerSaveStatus').textContent='Impresión guardada';}
   catch(err){alert(err.message)}
 });
 $('printerRows').addEventListener('click',async e=>{
