@@ -246,8 +246,10 @@ function renderPrinterBundles(){
     const cost=items.reduce((s,j)=>s+Number(j.total_cost||0),0);
     const grams=items.reduce((s,j)=>s+Number(j.grams||0),0);
     const hours=items.reduce((s,j)=>s+Number(j.total_hours||0),0);
-    const own=items.reduce((s,j)=>s+Number(j.own_sale_price??j.suggested_price??Number(j.total_cost||0)*Number(printerConfig?.sale_multiplier||3.5)),0);
-    const third=items.reduce((s,j)=>s+Number(j.seller_sale_price??Number(j.total_cost||0)*Number(printerConfig?.seller_sale_multiplier||4.2)),0);
+    const ownRaw=items.reduce((s,j)=>s+Number(j.own_sale_price??j.suggested_price??Number(j.total_cost||0)*Number(printerConfig?.sale_multiplier||3.5)),0);
+    const thirdRaw=items.reduce((s,j)=>s+Number(j.seller_sale_price??Number(j.total_cost||0)*Number(printerConfig?.seller_sale_multiplier||4.2)),0);
+    const own=Math.round(ownRaw/50)*50;
+    const third=Math.round(thirdRaw/50)*50;
     const seller=third-own;
     const lines=items.map(j=>'• '+j.name+' — '+pNum(j.grams)+' g').join('\n');
     const msg='PEDIDO: '+b.name+'\n\n'+lines+'\n\nCosto de fabricación: '+pMoney(cost)+'\nPrecio para vender al público: '+pMoney(third)+'\nTu ganancia: '+pMoney(seller)+'\nMe tenés que entregar: '+pMoney(own)+'\n\nEl precio indicado es el total por todo el conjunto.';
@@ -334,8 +336,10 @@ $('printerBundles').addEventListener('click',async e=>{
     const b=printerBundles.find(x=>x.id===share.dataset.shareBundle);if(!b)return;
     const items=printerJobs.filter(j=>(b.job_ids||[]).includes(j.id));
     const cost=items.reduce((s,j)=>s+Number(j.total_cost||0),0);
-    const own=items.reduce((s,j)=>s+Number(j.own_sale_price??j.suggested_price??Number(j.total_cost||0)*Number(printerConfig?.sale_multiplier||3.5)),0);
-    const third=items.reduce((s,j)=>s+Number(j.seller_sale_price??Number(j.total_cost||0)*Number(printerConfig?.seller_sale_multiplier||4.2)),0);
+    const ownRaw=items.reduce((s,j)=>s+Number(j.own_sale_price??j.suggested_price??Number(j.total_cost||0)*Number(printerConfig?.sale_multiplier||3.5)),0);
+    const thirdRaw=items.reduce((s,j)=>s+Number(j.seller_sale_price??Number(j.total_cost||0)*Number(printerConfig?.seller_sale_multiplier||4.2)),0);
+    const own=Math.round(ownRaw/50)*50;
+    const third=Math.round(thirdRaw/50)*50;
     const seller=third-own,lines=items.map(j=>'• '+j.name+' — '+pNum(j.grams)+' g').join('\n');
     const msg='PEDIDO: '+b.name+'\n\n'+lines+'\n\nCosto de fabricación: '+pMoney(cost)+'\nPrecio para vender al público: '+pMoney(third)+'\nTu ganancia: '+pMoney(seller)+'\nMe tenés que entregar: '+pMoney(own)+'\n\nEl precio indicado es el total por todo el conjunto.';
     window.open('https://wa.me/?text='+encodeURIComponent(msg),'_blank');
