@@ -59,9 +59,10 @@
         <div id="filamentUsages" class="printer-form"></div>
         <div class="form-row"><label>Horas<input name="hours" type="number" min="0" step="0.01" value="1"></label><label>Minutos adicionales<input name="minutes" type="number" min="0" max="59" step="1" value="0"></label></div>
         <div class="form-row"><label>Gastos adicionales ($)<input name="extra_cost" type="number" min="0" step="0.01" value="0"></label><label>Precio de venta real ($, opcional)<input name="sale_price" type="number" min="0" step="0.01" placeholder="Si ya se vendió"></label></div>
-        <label>Tipo de venta<select name="sale_channel"><option value="own">Venta propia (sin comisión)</option><option value="seller">Venta por otra persona (cobra comisión)</option></select></label>
+        <label>¿Quién realiza la venta?<select name="sale_channel" id="saleChannel"><option value="own">La vendo yo — sin comisión</option><option value="seller">La vende un tercero — descontar comisión</option></select></label>
+        <small>Si la vendés vos, no se descuenta nada. Si la vende un tercero, se descuenta la diferencia entre 4,2× y tu 3,5×. Esto se aplica al cargar el precio real de venta.</small>
         <label>Fecha de impresión<input name="date" type="date"></label>
-        <div class="calc-results" id="printerCalcResults"><div><span>Material</span><b id="cMaterial">$0</b></div><div><span>Electricidad</span><b id="cElectricity">$0</b></div><div><span>Desgaste</span><b id="cWear">$0</b></div><div><span>Desperdicio / errores</span><b id="cWaste">$0</b></div><div><span>Costo total</span><b id="cTotal">$0</b></div><div><span>Tu precio (3,5×)</span><b id="cSuggested">$0</b></div><div><span>Precio vendedor (4×)</span><b id="cSellerPrice">$0</b></div><div><span>Comisión del vendedor</span><b id="cSellerCommission">$0</b></div><div><span>Tu ganancia estimada</span><b id="cProfit" class="green">$0</b></div></div>
+        <div class="calc-results" id="printerCalcResults"><div><span>Material</span><b id="cMaterial">$0</b></div><div><span>Electricidad</span><b id="cElectricity">$0</b></div><div><span>Desgaste</span><b id="cWear">$0</b></div><div><span>Desperdicio / errores</span><b id="cWaste">$0</b></div><div><span>Costo total</span><b id="cTotal">$0</b></div><div><span id="cOwnPriceLabel">Tu precio si la vendés vos (3,5×)</span><b id="cSuggested">$0</b></div><div><span>Precio si vende un tercero (4,2×)</span><b id="cSellerPrice">$0</b></div><div><span id="cCommissionLabel">Comisión (solo si vende un tercero)</span><b id="cSellerCommission">$0</b></div><div><span>Tu ganancia estimada según el tipo de venta</span><b id="cProfit" class="green">$0</b></div></div>
         <div class="form-actions"><button class="btn primary" type="submit">＋ Guardar impresión</button><button class="btn" type="reset" id="printerReset">Limpiar</button></div>
       </form>
     </div>
@@ -73,7 +74,7 @@
         <div class="form-row"><label>Valor reposición impresora ($)<input name="printer_replacement_value" type="number" min="0" step="0.01"></label><label>Vida útil (horas)<input name="printer_lifetime_hours" type="number" min="0.01" step="1"></label></div>
         <div class="form-row"><label>Desperdicio / errores (%)<input name="waste_percent" type="number" min="0" max="100" step="0.01"></label><label>Tu multiplicador (x)<input name="sale_multiplier" type="number" min="0" step="0.1"></label></div>
         <div class="form-row"><label>Multiplicador del vendedor (x)<input name="seller_sale_multiplier" type="number" min="0" step="0.1"></label><label>Material predeterminado<input name="default_material"></label></div>
-        <small>La diferencia entre ambos multiplicadores es la comisión del vendedor. Ejemplo: 4× − 3,5× = 0,5× del costo de fabricación.</small>
+        <small>La diferencia entre ambos multiplicadores es la comisión del vendedor. Actualmente: 4,2× − 3,5× = 0,7× del costo de fabricación.</small>
         <div class="invoice-box"><b>Datos de factura eléctrica</b>
           <div class="form-row" style="margin-top:9px"><label>Fecha de emisión<input name="invoice_issue_date" value="30/11/2026"></label><label>Período<input name="invoice_period" value="Octubre/noviembre de 2026"></label></div>
           <div class="form-row"><label>Consumo (kWh)<input name="invoice_consumption_kwh" type="number" min="0.01" step="0.01" value="500"></label><label>Importe de energía ($)<input name="invoice_energy_amount" type="number" min="0" step="0.01" value="214089.69"></label></div>
@@ -186,11 +187,16 @@ function calculatePreview(){
     const waste=(material+energy+wear)*Number(printerConfig.waste_percent)/100;
     const total=material+energy+wear+waste+Number(d.extra_cost||0);
     const ownMultiplier=Number(printerConfig.sale_multiplier);
-    const sellerMultiplier=Number(printerConfig.seller_sale_multiplier??4);
+    const sellerMultiplier=Number(printerConfig.seller_sale_multiplier??4.2);
     const suggested=total*ownMultiplier;
     const sellerPrice=total*sellerMultiplier;
-    const commission=Math.max(0,sellerPrice-suggested);
-    const profit=suggested-total;
+    const isThirdParty=d.sale_channel==='seller';
+    const commission=isThirdParty?Math.max(0,sellerPrice-suggested):0;
+    const salePrice=d.sale_price==null?null:Number(d.sale_price);
+    const revenue=salePrice==null?(isThirdParty?sellerPrice:suggested):salePrice;
+    const profit=revenue-commission-total;
+    $('cOwnPriceLabel').textContent=isThirdParty?'Tu precio neto después de comisión (3,5×)':'Tu precio si la vendés vos (3,5×)';
+    $('cCommissionLabel').textContent=isThirdParty?'Comisión que se descuenta (0,7×)':'Comisión (no se aplica en venta propia)';
     $('cMaterial').textContent=pMoney(material);$('cElectricity').textContent=pMoney(energy);
     $('cWear').textContent=pMoney(wear);$('cWaste').textContent=pMoney(waste);
     $('cTotal').textContent=pMoney(total);$('cSuggested').textContent=pMoney(suggested);
@@ -245,6 +251,7 @@ async function loadPrinter(){
   }catch(e){$('printerSaveStatus').textContent='Error: '+e.message}
 }
 $('printerCalc').addEventListener('input',calculatePreview);
+$('printerCalc').addEventListener('change',calculatePreview);
 $('filamentCount').addEventListener('change',()=>{renderFilamentSelectors();calculatePreview()});
 $('filamentUsages').addEventListener('change',calculatePreview);
 $('printerConfig').addEventListener('input',()=>{
@@ -290,7 +297,7 @@ $('printerRows').addEventListener('click',async e=>{
     const hours=prompt('Horas de impresión:',j.hours);if(hours===null)return;
     const minutes=prompt('Minutos adicionales:',j.minutes);if(minutes===null)return;
     const sale=prompt('Precio de venta (vacío si no se vendió):',j.sale_price??'');if(sale===null)return;
-    const channel=prompt('Tipo de venta: propia = own / por vendedor = seller',j.sale_channel||'own');if(channel===null)return;
+    const channel=confirm('¿La vendió un tercero?\n\nAceptar: Sí, descontar comisión.\nCancelar: No, venta propia sin comisión.')?'seller':'own';
     const material=prompt('Material:',j.material);if(material===null)return;
     try{await printerRequest('/api/impresora/jobs/'+encodeURIComponent(id),{method:'PUT',body:JSON.stringify({name,grams:Number(grams),hours:Number(hours),minutes:Number(minutes),sale_price:sale===''?null:Number(sale),sale_channel:channel,material})});await loadPrinter()}
     catch(err){alert(err.message)}
