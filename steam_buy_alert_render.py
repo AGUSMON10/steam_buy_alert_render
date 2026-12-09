@@ -1444,13 +1444,21 @@ def api_impresora_create_bundle():
     data = request.get_json(silent=True) or {}
     name = str(data.get("name", "")).strip()
     job_ids = data.get("job_ids")
+    quantities = data.get("quantities") or {}
     if not name:
         return jsonify({"error": "Poné un nombre para el conjunto."}), 400
-    if not isinstance(job_ids, list) or len(job_ids) < 2:
-        return jsonify({"error": "Seleccioná al menos dos impresiones para agrupar."}), 400
+    if not isinstance(job_ids, list) or len(job_ids) < 1:
+        return jsonify({"error": "Seleccioná al menos un producto para el presupuesto."}), 400
+    normalized_ids = list(dict.fromkeys(map(str, job_ids)))
+    try:
+        normalized_quantities = {job_id: int(quantities.get(job_id, 1)) for job_id in normalized_ids}
+        if any(qty < 1 or qty > 100 for qty in normalized_quantities.values()):
+            raise ValueError("quantity out of range")
+    except (TypeError, ValueError):
+        return jsonify({"error": "La cantidad debe ser un número entero entre 1 y 100."}), 400
     with PRINTER_LOCK:
-        selected = [j for j in printer_state["jobs"] if j.get("id") in set(map(str, job_ids))]
-        if len(selected) != len(set(map(str, job_ids))):
+        selected = [j for j in printer_state["jobs"] if j.get("id") in set(normalized_ids)]
+        if len(selected) != len(normalized_ids):
             return jsonify({"error": "Una o más impresiones ya no están disponibles."}), 404
         if any(j.get("bundle_id") for j in selected):
             return jsonify({"error": "Una impresión seleccionada ya pertenece a otro conjunto."}), 409
@@ -1458,7 +1466,8 @@ def api_impresora_create_bundle():
             "id": str(__import__("uuid").uuid4()),
             "name": name,
             "date": datetime.now(ZONA_ARG).date().isoformat(),
-            "job_ids": [j["id"] for j in selected]
+            "job_ids": [j["id"] for j in selected],
+            "quantities": normalized_quantities
         }
         printer_state["bundles"].append(bundle)
         for job in selected:
