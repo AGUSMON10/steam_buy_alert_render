@@ -1460,8 +1460,6 @@ def api_impresora_create_bundle():
         selected = [j for j in printer_state["jobs"] if j.get("id") in set(normalized_ids)]
         if len(selected) != len(normalized_ids):
             return jsonify({"error": "Una o más impresiones ya no están disponibles."}), 404
-        if any(j.get("bundle_id") for j in selected):
-            return jsonify({"error": "Una impresión seleccionada ya pertenece a otro conjunto."}), 409
         bundle = {
             "id": str(__import__("uuid").uuid4()),
             "name": name,
@@ -1470,14 +1468,9 @@ def api_impresora_create_bundle():
             "quantities": normalized_quantities
         }
         printer_state["bundles"].append(bundle)
-        for job in selected:
-            job["bundle_id"] = bundle["id"]
     if not _printer_save_state():
         with PRINTER_LOCK:
             printer_state["bundles"] = [b for b in printer_state["bundles"] if b.get("id") != bundle["id"]]
-            for job in printer_state["jobs"]:
-                if job.get("bundle_id") == bundle["id"]:
-                    job.pop("bundle_id", None)
         return jsonify({"error": "No se pudo guardar el conjunto."}), 503
     return jsonify({"ok": True, "bundle": bundle})
 
@@ -1492,15 +1485,9 @@ def api_impresora_delete_bundle(bundle_id):
         if not bundle:
             return jsonify({"error": "No se encontró el conjunto."}), 404
         printer_state["bundles"] = [b for b in printer_state["bundles"] if b.get("id") != bundle_id]
-        for job in printer_state["jobs"]:
-            if job.get("bundle_id") == bundle_id:
-                job.pop("bundle_id", None)
     if not _printer_save_state():
         with PRINTER_LOCK:
             printer_state["bundles"] = previous
-            for job in printer_state["jobs"]:
-                if job.get("id") in bundle.get("job_ids", []):
-                    job["bundle_id"] = bundle_id
         return jsonify({"error": "No se pudo modificar el conjunto."}), 503
     return jsonify({"ok": True})
 
