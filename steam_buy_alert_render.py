@@ -1194,7 +1194,8 @@ PRINTER_DEFAULTS = {
 
 printer_state = {
     "config": copy.deepcopy(PRINTER_DEFAULTS),
-    "jobs": []
+    "jobs": [],
+    "bundles": []
 }
 
 
@@ -1248,6 +1249,8 @@ def _printer_load_state():
                         printer_state["config"] = merged
                     if isinstance(jobs, list):
                         printer_state["jobs"] = jobs
+                    bundles = loaded.get("bundles", [])
+                    printer_state["bundles"] = bundles if isinstance(bundles, list) else []
             print(
                 f"[IMPRESORA] Estado recuperado desde GitHub | "
                 f"Trabajos: {len(printer_state['jobs'])}"
@@ -1275,6 +1278,8 @@ def _printer_load_state():
                     printer_state["config"] = merged
                 if isinstance(loaded.get("jobs"), list):
                     printer_state["jobs"] = loaded["jobs"]
+                bundles = loaded.get("bundles", [])
+                printer_state["bundles"] = bundles if isinstance(bundles, list) else []
             print("[IMPRESORA] Estado local recuperado.")
         except Exception as exc:
             print(f"[IMPRESORA ERROR] Estado local inválido: {exc}")
@@ -1432,12 +1437,73 @@ def _printer_calculate(data, config):
     }
 
 
+@app.route("/api/impresora/bundles", methods=["POST"])
+def api_impresora_create_bundle():
+    if not _dashboard_auth_ok():
+        return _dashboard_unauthorized()
+    data = request.get_json(silent=True) or {}
+    name = str(data.get("name", "")).strip()
+    job_ids = data.get("job_ids")
+    if not name:
+        return jsonify({"error": "Poné un nombre para el conjunto."}), 400
+    if not isinstance(job_ids, list) or len(job_ids) < 2:
+        return jsonify({"error": "Seleccioná al menos dos impresiones para agrupar."}), 400
+    with PRINTER_LOCK:
+        selected = [j for j in printer_state["jobs"] if j.get("id") in set(map(str, job_ids))]
+        if len(selected) != len(set(map(str, job_ids))):
+            return jsonify({"error": "Una o más impresiones ya no están disponibles."}), 404
+        if any(j.get("bundle_id") for j in selected):
+            return jsonify({"error": "Una impresión seleccionada ya pertenece a otro conjunto."}), 409
+        bundle = {
+            "id": str(__import__("uuid").uuid4()),
+            "name": name,
+            "date": datetime.now(ZONA_ARG).date().isoformat(),
+            "job_ids": [j["id"] for j in selected]
+        }
+        printer_state["bundles"].append(bundle)
+        for job in selected:
+            job["bundle_id"] = bundle["id"]
+    if not _printer_save_state():
+        with PRINTER_LOCK:
+            printer_state["bundles"] = [b for b in printer_state["bundles"] if b.get("id") != bundle["id"]]
+            for job in printer_state["jobs"]:
+                if job.get("bundle_id") == bundle["id"]:
+                    job.pop("bundle_id", None)
+        return jsonify({"error": "No se pudo guardar el conjunto."}), 503
+    return jsonify({"ok": True, "bundle": bundle})
+
+
+@app.route("/api/impresora/bundles/<bundle_id>", methods=["DELETE"])
+def api_impresora_delete_bundle(bundle_id):
+    if not _dashboard_auth_ok():
+        return _dashboard_unauthorized()
+    with PRINTER_LOCK:
+        previous = copy.deepcopy(printer_state["bundles"])
+        bundle = next((b for b in printer_state["bundles"] if b.get("id") == bundle_id), None)
+        if not bundle:
+            return jsonify({"error": "No se encontró el conjunto."}), 404
+        printer_state["bundles"] = [b for b in printer_state["bundles"] if b.get("id") != bundle_id]
+        for job in printer_state["jobs"]:
+            if job.get("bundle_id") == bundle_id:
+                job.pop("bundle_id", None)
+    if not _printer_save_state():
+        with PRINTER_LOCK:
+            printer_state["bundles"] = previous
+            for job in printer_state["jobs"]:
+                if job.get("id") in bundle.get("job_ids", []):
+                    job["bundle_id"] = bundle_id
+        return jsonify({"error": "No se pudo modificar el conjunto."}), 503
+    return jsonify({"ok": True})
+
+
 @app.route("/api/impresora", methods=["GET"])
 def api_impresora_get():
     if not _dashboard_auth_ok():
         return _dashboard_unauthorized()
     with PRINTER_LOCK:
-        return jsonify(copy.deepcopy(printer_state))
+        snapshot = copy.deepcopy(printer_state)
+        snapshot.setdefault("bundles", [])
+        return jsonify(snapshot)
 
 
 @app.route("/api/impresora/config", methods=["POST"])
