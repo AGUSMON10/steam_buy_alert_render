@@ -1187,7 +1187,8 @@ PRINTER_DEFAULTS = {
     "printer_replacement_value": 150000.0,
     "printer_lifetime_hours": 4320.0,
     "waste_percent": 5.0,
-    "sale_multiplier": 5.0,
+    "sale_multiplier": 3.5,
+    "seller_sale_multiplier": 4.0,
     "sale_commission_percent": 13.79
 }
 
@@ -1240,6 +1241,10 @@ def _printer_load_state():
                     if isinstance(cfg, dict):
                         merged = copy.deepcopy(PRINTER_DEFAULTS)
                         merged.update(cfg)
+                        # Migración del esquema anterior: elimina el porcentaje fijo y usa 3.5x/4x.
+                        if "seller_sale_multiplier" not in cfg:
+                            merged["sale_multiplier"] = 3.5
+                            merged["seller_sale_multiplier"] = 4.0
                         printer_state["config"] = merged
                     if isinstance(jobs, list):
                         printer_state["jobs"] = jobs
@@ -1264,6 +1269,9 @@ def _printer_load_state():
                 if isinstance(loaded.get("config"), dict):
                     merged = copy.deepcopy(PRINTER_DEFAULTS)
                     merged.update(loaded["config"])
+                    if "seller_sale_multiplier" not in loaded["config"]:
+                        merged["sale_multiplier"] = 3.5
+                        merged["seller_sale_multiplier"] = 4.0
                     printer_state["config"] = merged
                 if isinstance(loaded.get("jobs"), list):
                     printer_state["jobs"] = loaded["jobs"]
@@ -1385,8 +1393,10 @@ def _printer_calculate(data, config):
     lifetime = _printer_number(config["printer_lifetime_hours"], "vida útil", 0.01, 10000000)
     replacement = _printer_number(config["printer_replacement_value"], "valor de reposición", 0, 1000000000)
     waste = _printer_number(config["waste_percent"], "desperdicio", 0, 100)
-    multiplier = _printer_number(config["sale_multiplier"], "multiplicador", 0, 1000)
-    commission = _printer_number(config["sale_commission_percent"], "comisión", 0, 99.99)
+    multiplier = _printer_number(config["sale_multiplier"], "multiplicador propio", 0, 1000)
+    seller_multiplier = _printer_number(config.get("seller_sale_multiplier", 4.0), "multiplicador del vendedor", 0, 1000)
+    if seller_multiplier < multiplier:
+        raise ValueError("El multiplicador del vendedor debe ser igual o mayor al propio.")
 
     total_hours = hours + minutes / 60.0
     electricity_cost = (watt / 1000.0) * total_hours * energy_price
@@ -1395,11 +1405,10 @@ def _printer_calculate(data, config):
     manufacturing_cost = (
         material_cost + electricity_cost + wear_cost + waste_cost + extra
     )
-    suggested_price = (
-        manufacturing_cost * multiplier / (1.0 - commission / 100.0)
-        if manufacturing_cost > 0 else 0.0
-    )
-    estimated_profit = suggested_price * (1.0 - commission / 100.0) - manufacturing_cost
+    suggested_price = manufacturing_cost * multiplier if manufacturing_cost > 0 else 0.0
+    seller_price = manufacturing_cost * seller_multiplier if manufacturing_cost > 0 else 0.0
+    seller_commission = max(0.0, seller_price - suggested_price)
+    estimated_profit = suggested_price - manufacturing_cost
 
     return {
         "filament_usages": breakdown,
@@ -1411,6 +1420,11 @@ def _printer_calculate(data, config):
         "extra_cost": round(extra, 2),
         "total_cost": round(manufacturing_cost, 2),
         "suggested_price": round(suggested_price, 2),
+        "own_sale_price": round(suggested_price, 2),
+        "seller_sale_price": round(seller_price, 2),
+        "seller_commission": round(seller_commission, 2),
+        "own_multiplier": multiplier,
+        "seller_multiplier": seller_multiplier,
         "estimated_profit": round(estimated_profit, 2),
         "total_hours": round(total_hours, 4),
         "effective_watt": watt,
@@ -1446,11 +1460,17 @@ def api_impresora_config():
             "printer_lifetime_hours": (0.01, 10000000),
             "waste_percent": (0, 100),
             "sale_multiplier": (0, 1000),
+            "seller_sale_multiplier": (0, 1000),
             "sale_commission_percent": (0, 99.99)
         }
         for key, (low, high) in numeric_limits.items():
             if key in updated:
                 updated[key] = _printer_number(updated[key], key, low, high)
+        with PRINTER_LOCK:
+            effective_own = updated.get("sale_multiplier", printer_state["config"].get("sale_multiplier", 3.5))
+            effective_seller = updated.get("seller_sale_multiplier", printer_state["config"].get("seller_sale_multiplier", 4.0))
+        if effective_seller < effective_own:
+            raise ValueError("El multiplicador del vendedor debe ser igual o mayor al propio.")
         if "energy_invoice" in updated:
             if not isinstance(updated["energy_invoice"], dict):
                 raise ValueError("Los datos de la factura no son válidos.")
@@ -1487,10 +1507,11 @@ def api_impresora_add_job():
         profit = None
         if sale_price_raw not in (None, ""):
             sale_price = _printer_number(sale_price_raw, "precio de venta", 0)
-            profit = round(
-                sale_price * (1 - float(config["sale_commission_percent"]) / 100)
-                - costs["total_cost"], 2
-            )
+            sale_channel = str(data.get("sale_channel", "own"))
+            if sale_channel not in ("own", "seller"):
+                raise ValueError("Elegí si fue venta propia o por vendedor.")
+            commission_amount = costs["seller_commission"] if sale_channel == "seller" else 0.0
+            profit = round(sale_price - commission_amount - costs["total_cost"], 2)
         job = {
             "id": str(__import__("uuid").uuid4()),
             "name": name,
@@ -1503,6 +1524,8 @@ def api_impresora_add_job():
             "roll_price": float(data.get("roll_price", config["filament_price_kg"])),
             "extra_cost": float(data.get("extra_cost", 0)),
             "sale_price": sale_price,
+            "sale_channel": sale_channel if sale_price is not None else None,
+            "sale_commission_amount": commission_amount if sale_price is not None else 0.0,
             "profit": profit,
             **costs
         }
@@ -1550,10 +1573,11 @@ def api_impresora_edit_job(job_id):
         profit = None
         if merged.get("sale_price") not in (None, ""):
             sale_price = _printer_number(merged["sale_price"], "precio de venta", 0)
-            profit = round(
-                sale_price * (1 - float(config["sale_commission_percent"]) / 100)
-                - costs["total_cost"], 2
-            )
+            sale_channel = str(merged.get("sale_channel", "own"))
+            if sale_channel not in ("own", "seller"):
+                raise ValueError("Elegí si fue venta propia o por vendedor.")
+            commission_amount = costs["seller_commission"] if sale_channel == "seller" else 0.0
+            profit = round(sale_price - commission_amount - costs["total_cost"], 2)
         updated = {
             **merged,
             "name": str(merged["name"]).strip(),
@@ -1562,6 +1586,8 @@ def api_impresora_edit_job(job_id):
             "hours": float(merged.get("hours", 0)),
             "minutes": float(merged.get("minutes", 0)),
             "sale_price": sale_price,
+            "sale_channel": sale_channel if sale_price is not None else None,
+            "sale_commission_amount": commission_amount if sale_price is not None else 0.0,
             "profit": profit,
             **costs
         }
