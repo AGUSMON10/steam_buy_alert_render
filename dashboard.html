@@ -226,10 +226,10 @@ function renderPrinter(){
     const third=Number(j.seller_sale_price??cost*Number(printerConfig?.seller_sale_multiplier||4.2));
     const sellerGain=Math.max(0,third-own);
     const filaments=(j.filament_usages||[]).length?(j.filament_usages||[]).map(f=>'<div class="skin-sub">'+esc(f.name||[f.brand,f.material,f.color].filter(Boolean).join(' '))+' · '+pNum(f.grams)+' g</div>').join(''):esc(j.material)+'<div class="skin-sub">'+esc(j.brand||'')+'</div>';
-    const group=printerBundles.find(b=>b.id===j.bundle_id);
+    const groups=printerBundles.filter(b=>(b.job_ids||[]).includes(j.id));
     return `<tr>
-      <td><input class="job-check" type="checkbox" data-select-job="${esc(j.id)}" ${j.bundle_id?'disabled title="Ya pertenece a un conjunto"':''}></td>
-      <td><b>${esc(j.name)}</b><div class="skin-sub">${esc(j.date||'')}${group?' · '+esc(group.name):''}</div></td>
+      <td><input class="job-check" type="checkbox" data-select-job="${esc(j.id)}" title="Podés incluir esta pieza en varios pedidos"></td>
+      <td><b>${esc(j.name)}</b><div class="skin-sub">${esc(j.date||'')}${groups.length?' · En '+groups.length+' pedido(s): '+esc(groups.map(g=>g.name).join(', ')):''}</div></td>
       <td>${filaments}</td><td>${pNum(j.grams)} g</td><td>${pNum(j.total_hours||((Number(j.hours||0)*60+Number(j.minutes||0))/60))} h</td>
       <td><b>${pMoney(cost)}</b></td><td>${pMoney(own)}</td><td>${pMoney(third)}</td><td class="green">${pMoney(sellerGain)}</td>
       <td><div class="printer-actions"><button type="button" data-share-job="${esc(j.id)}">Compartir</button><button type="button" data-edit="${esc(j.id)}">Editar</button><button type="button" data-delete="${esc(j.id)}">Eliminar</button></div></td></tr>`;
