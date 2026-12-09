@@ -55,8 +55,8 @@
       <div class="card-head"><div><div class="card-title">Calculadora de costos</div><div class="card-desc">Estimación por pieza con los parámetros configurados</div></div></div>
       <form id="printerCalc" class="printer-form">
         <label>Nombre de la pieza<input name="name" required placeholder="Ej. Soporte para auriculares"></label>
-        <div class="form-row"><label>Material<input name="material" value="Bambu PLA Basic" required></label><label>Marca del filamento<input name="brand" value="Bambu Lab"></label></div>
-        <div class="form-row"><label>Precio del rollo ($)<input name="roll_price" type="number" min="0" step="0.01" placeholder="25000"></label><label>Gramos utilizados<input name="grams" type="number" min="0.01" step="0.01" value="30" required></label></div>
+        <div class="form-row"><label>¿Cuántos filamentos vas a usar?<select name="filament_count" id="filamentCount"><option value="1">1 filamento</option><option value="2">2 filamentos</option><option value="3">3 filamentos</option><option value="4">4 filamentos</option></select></label><div class="sub" style="align-self:end;padding:10px 0">Elegí cada rollo y los gramos que vas a gastar.</div></div>
+        <div id="filamentUsages" class="printer-form"></div>
         <div class="form-row"><label>Horas<input name="hours" type="number" min="0" step="0.01" value="1"></label><label>Minutos adicionales<input name="minutes" type="number" min="0" max="59" step="1" value="0"></label></div>
         <div class="form-row"><label>Gastos adicionales ($)<input name="extra_cost" type="number" min="0" step="0.01" value="0"></label><label>Precio de venta real ($, opcional)<input name="sale_price" type="number" min="0" step="0.01" placeholder="Si ya se vendió"></label></div>
         <label>Fecha de impresión<input name="date" type="date"></label>
@@ -139,20 +139,46 @@ function fillPrinterConfig(cfg){
     if(form.elements.namedItem(field) && inv[key]!=null)form.elements.namedItem(field).value=inv[key];
   });
 }
+function renderFilamentSelectors(){
+  const box=$('filamentUsages'),count=Number($('filamentCount').value||1);
+  const active=(printerConfig?.filaments||[]).filter(x=>x.active!==false);
+  const previous=[...box.querySelectorAll('[data-filament-row]')].map(row=>({
+    id:row.querySelector('[name="filament_id"]').value,
+    grams:row.querySelector('[name="filament_grams"]').value
+  }));
+  box.innerHTML=Array.from({length:count},(_,i)=>{
+    const selected=previous[i]?.id||active[i]?.id||active[0]?.id||'';
+    const grams=previous[i]?.grams||'30';
+    const options=active.map(f=>{
+      const label=[f.brand,f.material,f.color].filter(Boolean).join(' · ');
+      const price=Number(f.price_per_kg??f.price_paid??0);
+      return '<option value="'+esc(f.id)+'" '+(f.id===selected?'selected':'')+'>'+esc(label)+' · '+pMoney(price)+'/kg</option>';
+    }).join('');
+    return '<div class="form-row" data-filament-row><label>Filamento '+(i+1)+'<select name="filament_id">'+options+'</select></label><label>Gramos utilizados<input name="filament_grams" type="number" min="0.01" step="0.01" value="'+esc(grams)+'" required></label></div>';
+  }).join('');
+}
 function printerPayload(){
   const form=$('printerCalc'),fd=new FormData(form),obj=Object.fromEntries(fd.entries());
-  ['grams','hours','minutes','roll_price','extra_cost','sale_price'].forEach(k=>{
+  ['hours','minutes','extra_cost','sale_price'].forEach(k=>{
     if(obj[k]==='')delete obj[k];else if(obj[k]!=null)obj[k]=Number(obj[k]);
   });
+  obj.filament_usages=[...form.querySelectorAll('[data-filament-row]')].map(row=>({
+    filament_id:row.querySelector('[name="filament_id"]').value,
+    grams:Number(row.querySelector('[name="filament_grams"]').value)
+  }));
+  obj.grams=obj.filament_usages.reduce((s,x)=>s+x.grams,0);
   return obj;
 }
 function calculatePreview(){
   if(!printerConfig)return;
   try{
     const d=printerPayload();
-    const grams=Number(d.grams||0),hours=Number(d.hours||0)+Number(d.minutes||0)/60;
-    const roll=Number(d.roll_price??printerConfig.filament_price_kg);
-    const material=grams/1000*roll;
+    const hours=Number(d.hours||0)+Number(d.minutes||0)/60;
+    const catalog=printerConfig.filaments||[];
+    const material=d.filament_usages.reduce((sum,u)=>{
+      const f=catalog.find(x=>String(x.id)===String(u.filament_id));
+      return sum+(f?Number(u.grams||0)/1000*Number(f.price_per_kg??f.price_paid??0):0);
+    },0);
     const energy=Number(printerConfig.electricity_watt)/1000*hours*Number(printerConfig.electricity_price_kwh);
     const wear=Number(printerConfig.printer_replacement_value)/Number(printerConfig.printer_lifetime_hours)*hours;
     const waste=(material+energy+wear)*Number(printerConfig.waste_percent)/100;
@@ -208,11 +234,13 @@ async function loadPrinter(){
   try{
     const data=await printerRequest('/api/impresora');
     printerData=data;printerConfig=data.config||{};printerJobs=data.jobs||[];
-    fillPrinterConfig(printerConfig);renderPrinter();calculatePreview();
+    fillPrinterConfig(printerConfig);renderFilamentSelectors();renderPrinter();calculatePreview();
     $('printerSaveStatus').textContent='Datos cargados · '+printerJobs.length+' trabajos';
   }catch(e){$('printerSaveStatus').textContent='Error: '+e.message}
 }
 $('printerCalc').addEventListener('input',calculatePreview);
+$('filamentCount').addEventListener('change',()=>{renderFilamentSelectors();calculatePreview()});
+$('filamentUsages').addEventListener('change',calculatePreview);
 $('printerConfig').addEventListener('input',()=>{
   const f=$('printerConfig');
   const get=k=>Number(f.elements.namedItem(k).value||0);
@@ -239,9 +267,8 @@ $('printerConfig').addEventListener('submit',async e=>{
 });
 $('printerCalc').addEventListener('submit',async e=>{
   e.preventDefault();const body=printerPayload();
-  if(!body.roll_price)body.roll_price=Number(printerConfig.filament_price_kg);
   if(!body.date)body.date=new Date().toISOString().slice(0,10);
-  try{await printerRequest('/api/impresora/jobs',{method:'POST',body:JSON.stringify(body)});e.currentTarget.reset();e.currentTarget.elements.namedItem('material').value=printerConfig.default_material||'Bambu PLA Basic';e.currentTarget.elements.namedItem('brand').value='Bambu Lab';e.currentTarget.elements.namedItem('grams').value=30;e.currentTarget.elements.namedItem('hours').value=1;e.currentTarget.elements.namedItem('minutes').value=0;e.currentTarget.elements.namedItem('extra_cost').value=0;await loadPrinter();$('printerSaveStatus').textContent='Impresión guardada';}
+  try{await printerRequest('/api/impresora/jobs',{method:'POST',body:JSON.stringify(body)});e.currentTarget.reset();$('filamentCount').value='1';$('printerCalc').elements.namedItem('hours').value=1;$('printerCalc').elements.namedItem('minutes').value=0;$('printerCalc').elements.namedItem('extra_cost').value=0;renderFilamentSelectors();await loadPrinter();$('printerSaveStatus').textContent='Impresión guardada';}
   catch(err){alert(err.message)}
 });
 $('printerRows').addEventListener('click',async e=>{
