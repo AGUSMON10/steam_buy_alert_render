@@ -87,7 +87,7 @@
     <div class="card"><div class="card-head"><div><div class="card-title">Composición de gastos</div><div class="card-desc">Costos acumulados de los trabajos guardados</div></div></div><div class="chart-wrap"><canvas id="printerCostChart"></canvas></div></div>
     <div class="card"><div class="card-head"><div><div class="card-title">Evolución de impresiones</div><div class="card-desc">Costo de fabricación por trabajo, en orden cronológico</div></div></div><div class="chart-wrap"><canvas id="printerJobsChart"></canvas></div></div>
   </section>
-  <section class="card table-card"><div class="table-head"><div><div class="card-title">Historial de impresiones</div><div class="card-desc">Podés editar o eliminar cada trabajo</div></div><span class="pill" id="printerJobCount">0 registros</span></div><div class="table-scroll"><table class="printer-table"><thead><tr><th>Pieza / fecha</th><th>Material</th><th>Gramos</th><th>Tiempo</th><th>Material</th><th>Electricidad</th><th>Desgaste</th><th>Costo total</th><th>Venta</th><th>Ganancia</th><th>Acciones</th></tr></thead><tbody id="printerRows"><tr><td colspan="11" class="empty">Todavía no hay impresiones guardadas.</td></tr></tbody></table></div></section>
+  <section class="card table-card"><div class="table-head"><div><div class="card-title">Historial de impresiones</div><div class="card-desc">Podés editar o eliminar cada trabajo</div></div><span class="pill" id="printerJobCount">0 registros</span></div><div class="table-scroll"><table class="printer-table"><thead><tr><th>Pieza / fecha</th><th>Filamentos usados</th><th>Gramos</th><th>Tiempo</th><th>Costo filamento</th><th>Electricidad</th><th>Desgaste</th><th>Costo total</th><th>Venta</th><th>Ganancia</th><th>Acciones</th></tr></thead><tbody id="printerRows"><tr><td colspan="11" class="empty">Todavía no hay impresiones guardadas.</td></tr></tbody></table></div></section>
   <div class="footer"><span>Impresora 3D · Módulo independiente</span><span>La potencia nominal máxima de 1300 W no se usa como consumo constante.</span></div>
 </section>
 </div>
@@ -204,7 +204,7 @@ function renderPrinter(){
   $('pProfit').className='k-value '+(profit>=0?'green':'red');
   $('printerJobCount').textContent=jobs.length+' registros';
   $('printerRows').innerHTML=jobs.length?jobs.slice().reverse().map(j=>`<tr>
-    <td><b>${esc(j.name)}</b><div class="skin-sub">${esc(j.date||'')}</div></td><td>${esc(j.material)}<div class="skin-sub">${esc(j.brand||'')}</div></td>
+    <td><b>${esc(j.name)}</b><div class="skin-sub">${esc(j.date||'')}</div></td><td>${(j.filament_usages||[]).length?(j.filament_usages||[]).map(f=>esc(f.name||[f.brand,f.material,f.color].filter(Boolean).join(' '))+' · '+pNum(f.grams)+' g').join('<div class="skin-sub">')+(j.filament_usages.length?'</div>':''):esc(j.material)+'<div class="skin-sub">'+esc(j.brand||'')+'</div>'}</td>
     <td>${pNum(j.grams)} g</td><td>${pNum(j.total_hours)} h</td><td>${pMoney(j.material_cost)}</td><td>${pMoney(j.electricity_cost)}</td><td>${pMoney(j.wear_cost)}</td><td><b>${pMoney(j.total_cost)}</b></td>
     <td>${j.sale_price==null?'—':pMoney(j.sale_price)}</td><td class="${j.profit==null?'':j.profit>=0?'green':'red'}">${j.profit==null?'—':pMoney(j.profit)}</td>
     <td><div class="printer-actions"><button type="button" data-edit="${esc(j.id)}">Editar</button><button type="button" data-delete="${esc(j.id)}">Eliminar</button></div></td></tr>`).join(''):'<tr><td colspan="11" class="empty">Todavía no hay impresiones guardadas.</td></tr>';
