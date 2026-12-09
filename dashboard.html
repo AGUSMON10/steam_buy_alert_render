@@ -349,8 +349,8 @@ $('printerBundles').addEventListener('click',async e=>{
     const ownRaw=items.reduce((s,j)=>s+Number(j.own_sale_price??j.suggested_price??Number(j.total_cost||0)*Number(printerConfig?.sale_multiplier||3.5))*j.quantity,0);
     const thirdRaw=items.reduce((s,j)=>s+Number(j.seller_sale_price??Number(j.total_cost||0)*Number(printerConfig?.seller_sale_multiplier||4.2))*j.quantity,0);
     const own=Math.round(ownRaw/50)*50,third=Math.round(thirdRaw/50)*50,seller=third-own;
-    const lines=items.map(j=>'• '+j.name+' × '+j.quantity+' — '+pNum(Number(j.grams||0)*j.quantity)+' g').join('\\n');
-    const msg='PEDIDO: '+b.name+'\\n\\n'+lines+'\\n\\nCosto de fabricación: '+pMoney(cost)+'\\nFilamento total: '+pNum(grams)+' g\\nTiempo total estimado: '+pNum(hours)+' h\\nPrecio para vender al público: '+pMoney(third)+'\\nTu ganancia: '+pMoney(seller)+'\\nMe tenés que entregar: '+pMoney(own)+'\\n\\nEl precio indicado es el total por todas las unidades.';
+    const lines=items.map(j=>'• '+j.name+' × '+j.quantity+' — '+pNum(Number(j.grams||0)*j.quantity)+' g').join('\n');
+    const msg='PEDIDO: '+b.name+'\n\n'+lines+'\n\nCosto de fabricación: '+pMoney(cost)+'\nFilamento total: '+pNum(grams)+' g\nTiempo total estimado: '+pNum(hours)+' h\nPrecio para vender al público: '+pMoney(third)+'\nTu ganancia: '+pMoney(seller)+'\nMe tenés que entregar: '+pMoney(own)+'\n\nEl precio indicado es el total por todas las unidades.';
     window.open('https://wa.me/?text='+encodeURIComponent(msg),'_blank');
   }
   if(unbundle){
