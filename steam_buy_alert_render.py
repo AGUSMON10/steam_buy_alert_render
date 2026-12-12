@@ -1207,7 +1207,8 @@ PRINTER_DEFAULTS = {
 printer_state = {
     "config": copy.deepcopy(PRINTER_DEFAULTS),
     "jobs": [],
-    "bundles": []
+    "bundles": [],
+    "sales": []
 }
 
 
@@ -1263,6 +1264,8 @@ def _printer_load_state():
                         printer_state["jobs"] = jobs
                     bundles = loaded.get("bundles", [])
                     printer_state["bundles"] = bundles if isinstance(bundles, list) else []
+                    sales = loaded.get("sales", [])
+                    printer_state["sales"] = sales if isinstance(sales, list) else []
             print(
                 f"[IMPRESORA] Estado recuperado desde GitHub | "
                 f"Trabajos: {len(printer_state['jobs'])}"
@@ -1292,6 +1295,8 @@ def _printer_load_state():
                     printer_state["jobs"] = loaded["jobs"]
                 bundles = loaded.get("bundles", [])
                 printer_state["bundles"] = bundles if isinstance(bundles, list) else []
+                sales = loaded.get("sales", [])
+                printer_state["sales"] = sales if isinstance(sales, list) else []
             print("[IMPRESORA] Estado local recuperado.")
         except Exception as exc:
             print(f"[IMPRESORA ERROR] Estado local inválido: {exc}")
@@ -1511,7 +1516,128 @@ def api_impresora_get():
     with PRINTER_LOCK:
         snapshot = copy.deepcopy(printer_state)
         snapshot.setdefault("bundles", [])
+        snapshot.setdefault("sales", [])
         return jsonify(snapshot)
+
+
+@app.route("/api/impresora/sales", methods=["POST"])
+def api_impresora_add_sale():
+    if not _dashboard_auth_ok():
+        return _dashboard_unauthorized()
+    data = request.get_json(silent=True) or {}
+    channel = str(data.get("sale_channel", "own"))
+    source_type = str(data.get("source_type", "job"))
+    source_id = str(data.get("source_id", ""))
+    if channel not in ("own", "seller"):
+        return jsonify({"error": "Elegí venta propia o por tercero."}), 400
+    if source_type not in ("job", "bundle") or not source_id:
+        return jsonify({"error": "Elegí una pieza o un combo."}), 400
+    try:
+        quantity = int(data.get("quantity", 1))
+        if quantity < 1 or quantity > 100:
+            raise ValueError("La cantidad debe estar entre 1 y 100.")
+        customer_price = _printer_number(
+            data.get("customer_price"), "valor real vendido", 0, 1000000000
+        )
+        if channel == "own":
+            received_amount = customer_price
+        else:
+            received_amount = _printer_number(
+                data.get("received_amount"), "importe que recibís vos", 0, 1000000000
+            )
+            if received_amount > customer_price:
+                raise ValueError("Lo que recibís vos no puede superar el precio final al cliente.")
+        with PRINTER_LOCK:
+            jobs_by_id = {str(j.get("id")): copy.deepcopy(j) for j in printer_state["jobs"]}
+            bundles = copy.deepcopy(printer_state.get("bundles", []))
+        if source_type == "job":
+            job = jobs_by_id.get(source_id)
+            if not job:
+                return jsonify({"error": "No se encontró la pieza seleccionada."}), 404
+            lines = [{"job_id": source_id, "name": job.get("name", "Pieza"), "quantity": quantity}]
+        else:
+            bundle = next((b for b in bundles if str(b.get("id")) == source_id), None)
+            if not bundle:
+                return jsonify({"error": "No se encontró el combo seleccionado."}), 404
+            lines = []
+            for job_id in bundle.get("job_ids", []):
+                job = jobs_by_id.get(str(job_id))
+                if not job:
+                    raise ValueError("El combo contiene una pieza que ya no está disponible.")
+                qty = int((bundle.get("quantities") or {}).get(str(job_id), 1))
+                lines.append({"job_id": str(job_id), "name": job.get("name", "Pieza"), "quantity": qty})
+        material_cost = electricity_cost = wear_cost = waste_cost = extra_cost = 0.0
+        total_cost = grams = total_hours = 0.0
+        snapshots = []
+        for line in lines:
+            job = jobs_by_id[line["job_id"]]
+            qty = line["quantity"] * (quantity if source_type == "bundle" else 1)
+            for key in ("material_cost", "electricity_cost", "wear_cost", "waste_cost", "extra_cost", "total_cost", "grams", "total_hours"):
+                value = float(job.get(key, 0) or 0) * qty
+                if key == "material_cost": material_cost += value
+                elif key == "electricity_cost": electricity_cost += value
+                elif key == "wear_cost": wear_cost += value
+                elif key == "waste_cost": waste_cost += value
+                elif key == "extra_cost": extra_cost += value
+                elif key == "total_cost": total_cost += value
+                elif key == "grams": grams += value
+                elif key == "total_hours": total_hours += value
+            snapshots.append({
+                "job_id": line["job_id"], "name": line["name"], "quantity": qty,
+                "unit_cost": round(float(job.get("total_cost", 0) or 0), 2),
+                "unit_grams": round(float(job.get("grams", 0) or 0), 2),
+                "unit_hours": round(float(job.get("total_hours", 0) or 0), 4)
+            })
+        user_profit = round(received_amount - total_cost, 2)
+        seller_profit = round(customer_price - received_amount, 2) if channel == "seller" else 0.0
+        sale = {
+            "id": str(__import__("uuid").uuid4()),
+            "date": str(data.get("date") or datetime.now(ZONA_ARG).date().isoformat()),
+            "source_type": source_type,
+            "source_name": str(data.get("source_name") or ("Combo" if source_type == "bundle" else snapshots[0]["name"])),
+            "sale_channel": channel,
+            "quantity": quantity if source_type == "job" else 1,
+            "customer_price": round(customer_price, 2),
+            "received_amount": round(received_amount, 2),
+            "material_cost": round(material_cost, 2),
+            "electricity_cost": round(electricity_cost, 2),
+            "wear_cost": round(wear_cost, 2),
+            "waste_cost": round(waste_cost, 2),
+            "extra_cost": round(extra_cost, 2),
+            "total_cost": round(total_cost, 2),
+            "grams": round(grams, 2),
+            "total_hours": round(total_hours, 4),
+            "user_profit": user_profit,
+            "seller_profit": seller_profit,
+            "notes": str(data.get("notes", "")).strip()[:500],
+            "items": snapshots
+        }
+        with PRINTER_LOCK:
+            printer_state.setdefault("sales", []).append(sale)
+        if not _printer_save_state():
+            with PRINTER_LOCK:
+                printer_state["sales"] = [x for x in printer_state.get("sales", []) if x.get("id") != sale["id"]]
+            return jsonify({"error": "No se pudo guardar la venta. Revisá GitHub/Render."}), 503
+        return jsonify({"ok": True, "sale": sale})
+    except (ValueError, TypeError, KeyError) as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
+@app.route("/api/impresora/sales/<sale_id>", methods=["DELETE"])
+def api_impresora_delete_sale(sale_id):
+    if not _dashboard_auth_ok():
+        return _dashboard_unauthorized()
+    with PRINTER_LOCK:
+        sales = printer_state.setdefault("sales", [])
+        index = next((i for i, item in enumerate(sales) if item.get("id") == sale_id), None)
+        if index is None:
+            return jsonify({"error": "No se encontró la venta."}), 404
+        previous = sales.pop(index)
+    if not _printer_save_state():
+        with PRINTER_LOCK:
+            printer_state.setdefault("sales", []).insert(index, previous)
+        return jsonify({"error": "No se pudo eliminar la venta."}), 503
+    return jsonify({"ok": True})
 
 
 @app.route("/api/impresora/config", methods=["POST"])
