@@ -97,7 +97,7 @@
         <label>Cantidad<input name="quantity" id="saleQuantity" type="number" min="1" max="100" step="1" value="1" required></label>
       </div>
       <div class="form-row">
-        <label>Tipo de venta<select name="sale_channel" id="saleChannel"><option value="own">Venta directa — la cobré yo</option><option value="seller">Venta por tercero</option></select></label>
+        <label>Tipo de venta<select name="sale_channel" id="printerSaleChannel"><option value="own">Venta directa — la cobré yo</option><option value="seller">Venta por tercero</option></select></label>
         <label>Fecha de venta<input name="date" type="date" required></label>
       </div>
       <div class="form-row">
@@ -333,7 +333,7 @@ function selectedSaleCost(){
   },0)*Math.max(1,Number($('saleQuantity').value||1));
 }
 function updateSalePreview(){
-  const cost=selectedSaleCost(),channel=$('saleChannel').value;
+  const cost=selectedSaleCost(),channel=$('printerSaleChannel').value;
   const final=Number($('printerSaleForm').elements.namedItem('customer_price').value||0);
   const received=channel==='own'?final:Number($('printerSaleForm').elements.namedItem('received_amount').value||0);
   $('receivedAmountWrap').querySelector('input').disabled=channel==='own';
@@ -399,7 +399,7 @@ async function loadPrinter(){
 }
 
 $('printerSaleForm').elements.namedItem('date').value=new Date().toLocaleDateString('en-CA');
-$('saleChannel').addEventListener('change',updateSalePreview);
+$('printerSaleChannel').addEventListener('change',updateSalePreview);
 $('printerCalc').addEventListener('input',calculatePreview);
 $('printerCalc').addEventListener('change',calculatePreview);
 const refreshFilamentRows=()=>{renderFilamentSelectors();calculatePreview()}; $('filamentCount').addEventListener('change',refreshFilamentRows); $('filamentCount').addEventListener('input',refreshFilamentRows);
