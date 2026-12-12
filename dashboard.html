@@ -390,7 +390,7 @@ $('printerSalesRows').addEventListener('click',async e=>{
   catch(err){alert(err.message)}
 });
 
-function loadPrinter(){
+async function loadPrinter(){
   try{
     const data=await printerRequest('/api/impresora');
     printerData=data;printerConfig=data.config||{};printerJobs=data.jobs||[];printerBundles=data.bundles||[];printerSales=data.sales||[];
