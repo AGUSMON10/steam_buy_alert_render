@@ -88,6 +88,43 @@
       </form>
     </div>
   </section>
+
+  <section class="card" style="margin-bottom:15px">
+    <div class="card-head"><div><div class="card-title">Registrar una venta</div><div class="card-desc">Elegí una pieza o un combo guardado. Los costos se calculan automáticamente.</div></div></div>
+    <form id="printerSaleForm" class="printer-form">
+      <div class="form-row">
+        <label>Qué vendiste<select name="source" id="saleSource" required><option value="">Cargando piezas y combos…</option></select></label>
+        <label>Cantidad<input name="quantity" id="saleQuantity" type="number" min="1" max="100" step="1" value="1" required></label>
+      </div>
+      <div class="form-row">
+        <label>Tipo de venta<select name="sale_channel" id="saleChannel"><option value="own">Venta directa — la cobré yo</option><option value="seller">Venta por tercero</option></select></label>
+        <label>Fecha de venta<input name="date" type="date" required></label>
+      </div>
+      <div class="form-row">
+        <label>VALOR REAL VENDIDO ($)<input name="customer_price" type="number" min="0" step="0.01" placeholder="Precio final que pagó el cliente" required></label>
+        <label id="receivedAmountWrap">Lo que recibís vos ($)<input name="received_amount" type="number" min="0" step="0.01" placeholder="Importe que te paga el tercero" disabled></label>
+      </div>
+      <label>Notas (opcional)<input name="notes" maxlength="500" placeholder="Ej. precio redondeado, descuento por conocido…"></label>
+      <div class="calc-results">
+        <div><span>Costo de fabricación</span><b id="saleCostPreview">$0</b></div>
+        <div><span>Tu ganancia estimada</span><b id="saleProfitPreview">$0</b></div>
+        <div><span>Ganancia del tercero</span><b id="sellerProfitPreview">$0</b></div>
+      </div>
+      <small>En venta directa, lo que cobraste y el valor real vendido son iguales. En venta por tercero, cargá también cuánto te entrega a vos.</small>
+      <div class="form-actions"><button class="btn primary" type="submit">＋ Registrar venta</button></div>
+    </form>
+  </section>
+  <section class="grid printer-kpis" style="margin-bottom:15px">
+    <div class="card"><div class="k-label">Ventas registradas</div><div class="k-value" id="pSaleCount">0</div><div class="k-foot">Operaciones cargadas</div></div>
+    <div class="card"><div class="k-label">Ganancia tuya</div><div class="k-value green" id="pSalesProfit">$0</div><div class="k-foot">Cobrado por vos − fabricación</div></div>
+    <div class="card"><div class="k-label">Ganancia de terceros</div><div class="k-value" id="pThirdProfit">$0</div><div class="k-foot">Precio final − lo que te pagan</div></div>
+    <div class="card"><div class="k-label">Gasto en material</div><div class="k-value" id="pSalesMaterial">$0</div><div class="k-foot">Filamento de lo vendido</div></div>
+    <div class="card"><div class="k-label">Gasto en electricidad</div><div class="k-value" id="pSalesEnergy">$0</div><div class="k-foot">Energía de lo vendido</div></div>
+  </section>
+  <section class="card table-card" style="margin-bottom:15px">
+    <div class="table-head"><div><div class="card-title">Registro de ventas</div><div class="card-desc">Importes reales y ganancias calculadas con el precio que efectivamente cobraste.</div></div><span class="pill" id="printerSaleCount">0 ventas</span></div>
+    <div class="table-scroll"><table class="printer-table"><thead><tr><th>Fecha / producto</th><th>Tipo</th><th>Valor real vendido</th><th>Recibís vos</th><th>Costo fabricación</th><th>Tu ganancia</th><th>Gana tercero</th><th>Material</th><th>Luz</th><th>Acciones</th></tr></thead><tbody id="printerSalesRows"><tr><td colspan="10" class="empty">Todavía no hay ventas registradas.</td></tr></tbody></table></div>
+  </section>
   <section class="grid printer-two printer-charts">
     <div class="card"><div class="card-head"><div><div class="card-title">Composición de gastos</div><div class="card-desc">Costos acumulados de los trabajos guardados</div></div></div><div class="chart-wrap"><canvas id="printerCostChart"></canvas></div></div>
     <div class="card"><div class="card-head"><div><div class="card-title">Evolución de impresiones</div><div class="card-desc">Costo de fabricación por trabajo, en orden cronológico</div></div></div><div class="chart-wrap"><canvas id="printerJobsChart"></canvas></div></div>
@@ -118,7 +155,7 @@ $('refreshBtn').addEventListener('click',refresh);$('searchSkin').addEventListen
 // ==========================================================
 // MÓDULO IMPRESORA 3D: llamadas y estado completamente separados de Steam
 // ==========================================================
-let printerData=null, printerConfig=null, printerJobs=[], printerBundles=[];
+let printerData=null, printerConfig=null, printerJobs=[], printerBundles=[], printerSales=[];
 const pMoney=v=>'$'+Number(v||0).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
 const pNum=v=>Number(v||0).toLocaleString('es-AR',{maximumFractionDigits:2});
 async function printerRequest(url,options={}){
@@ -276,14 +313,94 @@ function drawPrinterCharts(jobs){
   draw('printerCostChart',[mat,ele,wear,waste,extra],['Material','Luz','Desgaste','Merma','Extras']);
   draw('printerJobsChart',jobs.map(j=>Number(j.total_cost||0)),jobs.map(j=>(j.name||'Pieza')));
 }
-async function loadPrinter(){
+async 
+function refreshSaleSources(){
+  const select=$('saleSource'),previous=select.value;
+  const options=[];
+  printerJobs.forEach(j=>options.push({value:'job:'+j.id,label:'Pieza · '+j.name}));
+  printerBundles.forEach(b=>options.push({value:'bundle:'+b.id,label:'Combo · '+b.name}));
+  select.innerHTML='<option value="">Elegí una pieza o combo</option>'+options.map(o=>'<option value="'+esc(o.value)+'">'+esc(o.label)+'</option>').join('');
+  if(options.some(o=>o.value===previous))select.value=previous;
+}
+function selectedSaleCost(){
+  const raw=$('saleSource').value;if(!raw)return 0;
+  const [type,id]=raw.split(':');
+  if(type==='job'){
+    const j=printerJobs.find(x=>x.id===id);return j?Number(j.total_cost||0)*Math.max(1,Number($('saleQuantity').value||1)):0;
+  }
+  const b=printerBundles.find(x=>x.id===id);if(!b)return 0;
+  return (b.job_ids||[]).reduce((sum,jid)=>{
+    const j=printerJobs.find(x=>x.id===jid);return sum+(j?Number(j.total_cost||0)*Math.max(1,Number(b.quantities?.[jid]||1)):0);
+  },0)*Math.max(1,Number($('saleQuantity').value||1));
+}
+function updateSalePreview(){
+  const cost=selectedSaleCost(),channel=$('saleChannel').value;
+  const final=Number($('printerSaleForm').elements.namedItem('customer_price').value||0);
+  const received=channel==='own'?final:Number($('printerSaleForm').elements.namedItem('received_amount').value||0);
+  $('receivedAmountWrap').querySelector('input').disabled=channel==='own';
+  $('receivedAmountWrap').querySelector('input').required=channel==='seller';
+  $('saleQuantity').disabled=$('saleSource').value.startsWith('bundle:')===true;
+  $('saleCostPreview').textContent=pMoney(cost);
+  $('saleProfitPreview').textContent=pMoney(received-cost);
+  $('sellerProfitPreview').textContent=pMoney(channel==='seller'?final-received:0);
+}
+function renderSales(){
+  refreshSaleSources();
+  const total=k=>printerSales.reduce((s,x)=>s+Number(x[k]||0),0);
+  $('pSaleCount').textContent=pNum(printerSales.length);
+  $('pSalesProfit').textContent=pMoney(total('user_profit'));
+  $('pThirdProfit').textContent=pMoney(total('seller_profit'));
+  $('pSalesMaterial').textContent=pMoney(total('material_cost'));
+  $('pSalesEnergy').textContent=pMoney(total('electricity_cost'));
+  $('printerSaleCount').textContent=printerSales.length+' ventas';
+  $('printerSalesRows').innerHTML=printerSales.length?printerSales.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).map(s=>{
+    const items=(s.items||[]).map(i=>esc(i.name)+' × '+i.quantity).join(' + ');
+    return '<tr><td><b>'+esc(s.date||'')+'</b><div class="skin-sub">'+items+'</div></td><td>'+ (s.sale_channel==='seller'?'Por tercero':'Directa')+'</td><td>'+pMoney(s.customer_price)+'</td><td>'+pMoney(s.received_amount)+'</td><td>'+pMoney(s.total_cost)+'</td><td class="'+(Number(s.user_profit)>=0?'green':'red')+'">'+pMoney(s.user_profit)+'</td><td>'+pMoney(s.seller_profit)+'</td><td>'+pMoney(s.material_cost)+'</td><td>'+pMoney(s.electricity_cost)+'</td><td><button type="button" data-delete-sale="'+esc(s.id)+'">Eliminar</button></td></tr>';
+  }).join(''):'<tr><td colspan="10" class="empty">Todavía no hay ventas registradas.</td></tr>';
+}
+$('printerSaleForm').addEventListener('input',updateSalePreview);
+$('printerSaleForm').addEventListener('change',updateSalePreview);
+$('printerSaleForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const f=e.currentTarget,raw=$('saleSource').value;
+  if(!raw){alert('Elegí una pieza o combo.');return}
+  const [source_type,source_id]=raw.split(':');
+  const selected=source_type==='job'?printerJobs.find(x=>x.id===source_id):printerBundles.find(x=>x.id===source_id);
+  const body={
+    source_type,source_id,source_name:selected?.name||'',
+    quantity:Number(f.elements.namedItem('quantity').value||1),
+    sale_channel:f.elements.namedItem('sale_channel').value,
+    date:f.elements.namedItem('date').value,
+    customer_price:Number(f.elements.namedItem('customer_price').value),
+    received_amount:f.elements.namedItem('sale_channel').value==='own'?Number(f.elements.namedItem('customer_price').value):Number(f.elements.namedItem('received_amount').value),
+    notes:f.elements.namedItem('notes').value
+  };
+  try{
+    await printerRequest('/api/impresora/sales',{method:'POST',body:JSON.stringify(body)});
+    f.reset();f.elements.namedItem('quantity').value=1;
+    f.elements.namedItem('date').value=new Date().toLocaleDateString('en-CA');
+    await loadPrinter();
+    $('printerSaveStatus').textContent='Venta registrada correctamente';
+  }catch(err){alert(err.message)}
+});
+$('printerSalesRows').addEventListener('click',async e=>{
+  const btn=e.target.closest('[data-delete-sale]');if(!btn)return;
+  if(!confirm('¿Eliminar esta venta del registro?'))return;
+  try{await printerRequest('/api/impresora/sales/'+encodeURIComponent(btn.dataset.deleteSale),{method:'DELETE'});await loadPrinter()}
+  catch(err){alert(err.message)}
+});
+
+function loadPrinter(){
   try{
     const data=await printerRequest('/api/impresora');
-    printerData=data;printerConfig=data.config||{};printerJobs=data.jobs||[];printerBundles=data.bundles||[];
-    fillPrinterConfig(printerConfig);renderFilamentSelectors();renderPrinter();calculatePreview();
+    printerData=data;printerConfig=data.config||{};printerJobs=data.jobs||[];printerBundles=data.bundles||[];printerSales=data.sales||[];
+    fillPrinterConfig(printerConfig);renderFilamentSelectors();renderPrinter();renderSales();calculatePreview();
     $('printerSaveStatus').textContent='Datos cargados · '+printerJobs.length+' trabajos';
   }catch(e){$('printerSaveStatus').textContent='Error: '+e.message}
 }
+
+$('printerSaleForm').elements.namedItem('date').value=new Date().toLocaleDateString('en-CA');
+$('saleChannel').addEventListener('change',updateSalePreview);
 $('printerCalc').addEventListener('input',calculatePreview);
 $('printerCalc').addEventListener('change',calculatePreview);
 $('filamentCount').addEventListener('change',()=>{renderFilamentSelectors();calculatePreview()});
