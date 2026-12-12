@@ -313,7 +313,6 @@ function drawPrinterCharts(jobs){
   draw('printerCostChart',[mat,ele,wear,waste,extra],['Material','Luz','Desgaste','Merma','Extras']);
   draw('printerJobsChart',jobs.map(j=>Number(j.total_cost||0)),jobs.map(j=>(j.name||'Pieza')));
 }
-async 
 function refreshSaleSources(){
   const select=$('saleSource'),previous=select.value;
   const options=[];
