@@ -126,13 +126,18 @@ skins_a_vigilar = {
         "perdida_maxima": 10.00
     },
 
-    "★ Falchion Knife | Slaughter (Minimal Wear)": {
+    "★ Skeleton Knife | Stained (Field-Tested)": {
         "pagado": 155.00,
         "perdida_maxima": 0.00
     },
 
     "★ Bowie Knife | Slaughter (Minimal Wear)": {
         "pagado": 141.00,
+        "perdida_maxima": 0.00
+    },
+
+    "★ StatTrak™ Falchion Knife | Damascus Steel (Minimal Wear)": {
+        "pagado": 106.00,
         "perdida_maxima": 0.00
     },
 
@@ -154,8 +159,9 @@ ITEM_NAME_IDS = {
     "★ StatTrak™ Falchion Knife | Black Laminate (Factory New)": 176283223,
     "M4A4 | Asiimov (Well-Worn)": 3455082,
     "★ Nomad Knife | Ultraviolet (Minimal Wear)": 176506620,
-    "★ Falchion Knife | Slaughter (Minimal Wear)": 49473130,
+    "★ Skeleton Knife | Stained (Field-Tested)": 176097693,
     "★ Bowie Knife | Slaughter (Minimal Wear)": 139873671,
+    "★ StatTrak™ Falchion Knife | Damascus Steel (Minimal Wear)": 175882043,
 }
 
 notificados = {}
